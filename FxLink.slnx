@@ -1,5 +1,5 @@
 <Solution>
-  <Folder Name="/FxLink.EntityFramework/">
+  <Folder Name="/FxLink.DataProviders/">
     <Project Path="src/FxLink.EntityFramework/FxLink.EntityFramework.csproj" />
   </Folder>
   <Folder Name="/FxLink.Tests/">
