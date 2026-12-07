@@ -20,7 +20,12 @@ internal static class RabbitMqNamingExtensions
         {
             ArgumentNullException.ThrowIfNull(type);
             return ConsumerNameCache.GetOrAdd(type,
-                static t => $"{t.Namespace}.{t.Name}".ToLower());
+                static t =>
+                {
+                    if (!t.IsGenericType) return $"{t.Namespace}.{t.Name}".ToLowerInvariant();
+                    var innerMessageType = t.GetGenericArguments()[0];
+                    return $"{t.Namespace}.{GetSafeTypeName(innerMessageType)}".ToLowerInvariant();
+                });
         }
 
         internal string GetExchangeName()
@@ -28,11 +33,12 @@ internal static class RabbitMqNamingExtensions
             ArgumentNullException.ThrowIfNull(type);
             return ExchangeNameCache.GetOrAdd(type, static t =>
             {
-                if (!typeof(Fault).IsAssignableFrom(t)) return $"{t!.Namespace}.{GetSafeTypeName(t)}".ToLower();
+                if (!typeof(Fault).IsAssignableFrom(t))
+                    return $"{t!.Namespace}.{GetSafeTypeName(t)}".ToLowerInvariant();
                 if (!t.IsGenericType || t.GetGenericTypeDefinition() != typeof(Fault<>))
-                    return $"{t.Namespace}.{nameof(Fault)}".ToLower();
+                    return $"{t.Namespace}.{nameof(Fault)}".ToLowerInvariant();
                 var innerMessageType = t.GetGenericArguments()[0];
-                return $"{t.Namespace}.{nameof(Fault)}.{GetSafeTypeName(innerMessageType)}".ToLower();
+                return $"{t.Namespace}.{nameof(Fault)}.{GetSafeTypeName(innerMessageType)}".ToLowerInvariant();
             });
         }
     }
@@ -62,6 +68,6 @@ internal static class RabbitMqNamingExtensions
         var backtickIndex = type.Name.IndexOf('`');
         var baseName = backtickIndex >= 0 ? type.Name[..backtickIndex] : type.Name;
         var genericArgNames = type.GetGenericArguments().Select(GetSafeTypeName);
-        return $"{baseName}-{string.Join('-', genericArgNames)}";
+        return $"{baseName}.{string.Join('.', genericArgNames)}";
     }
 }

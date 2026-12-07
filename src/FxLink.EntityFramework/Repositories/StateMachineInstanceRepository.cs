@@ -45,7 +45,7 @@ internal sealed class StateMachineInstanceRepository<TInstance> :
 
     public async Task<TInstance> CreateInstanceAsync(Guid correlationId, CancellationToken token = default)
     {
-        var newInstance = InstanceUltilities.CreateInstance<TInstance>();
+        var newInstance = InstanceUtilities.CreateInstance<TInstance>();
         newInstance.CorrelationId = correlationId;
         newInstance.State = nameof(StateMachine<>.Initial);
         await _collections.AddAsync(newInstance, token);

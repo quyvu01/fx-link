@@ -1,8 +1,10 @@
 using System.Reflection;
 using FxLink.Abstractions;
+using FxLink.Abstractions.JobService;
 using FxLink.BackgroundServices;
 using FxLink.Extensions;
 using FxLink.Implementations;
+using FxLink.Implementations.JobService;
 using FxLink.InMemory;
 using FxLink.InternalPipelineBehaviors;
 using FxLink.Supervision;
@@ -92,40 +94,60 @@ internal class Configurator(IServiceCollection services) : IConfigurator
         SupervisorOptions = supervisorOptions;
     }
 
-    public void AddConsumer(Type consumerType) => consumerType
-        .GetInterfaces()
-        .Where(a => a.IsGenericType && a.GetGenericTypeDefinition() == typeof(IConsumer<>))
-        .ForEach(serviceType =>
-        {
-            var messageType = serviceType.GetGenericArguments()[0];
-            Services.TryAddEnumerable(new ServiceDescriptor(serviceType: serviceType, serviceKey: consumerType,
-                implementationType: consumerType, ServiceLifetime.Scoped));
-
-            if (TryUnwrapBatchMessageType(messageType, out var wireMessageType))
+    public void AddConsumer(Type consumerType)
+    {
+        consumerType.GetInterfaces()
+            .Where(a => a.IsGenericType)
+            .ForEach(serviceType =>
             {
-                MessageKeys.AddMessageKey(wireMessageType, consumerType);
+                var serviceTypeDefinition = serviceType.GetGenericTypeDefinition();
+                if (serviceTypeDefinition != typeof(IConsumer<>) &&
+                    serviceTypeDefinition != typeof(IJobConsumer<>)) return;
+                var messageType = serviceType.GetGenericArguments()[0];
 
-                Services.AddKeyedSingleton(typeof(IBatchAccumulator<>).MakeGenericType(wireMessageType),
-                    consumerType, (sp, _) =>
-                    {
-                        var batchAccumulatorFactoryService = (IBatchAccumulatorFactory)sp
-                            .GetRequiredService(typeof(BatchAccumulatorFactory<,>)
-                                .MakeGenericType(consumerType, wireMessageType));
-                        return batchAccumulatorFactoryService.CreateBatchAccumulator();
-                    });
+                if (serviceTypeDefinition == typeof(IJobConsumer<>))
+                {
+                    Services.TryAddEnumerable(new ServiceDescriptor(serviceType: serviceType, serviceKey: consumerType,
+                        implementationType: consumerType, ServiceLifetime.Scoped));
+                    var requestMessage = typeof(IJobRequest<>).MakeGenericType(messageType);
+                    var jobServiceType = typeof(IConsumer<>).MakeGenericType(requestMessage);
+                    var implementationType = typeof(JobConsumer<>).MakeGenericType(messageType);
+                    Services.TryAddEnumerable(new ServiceDescriptor(serviceType: jobServiceType, serviceKey: jobServiceType,
+                        implementationType: implementationType, ServiceLifetime.Scoped));
+                    MessageKeys.AddMessageKey(requestMessage, jobServiceType);
+                    return;
+                }
 
-                var batchPipelineServiceType = typeof(IConsumerPipelineBehavior<>)
-                    .MakeGenericType(typeof(IBatch<>).MakeGenericType(wireMessageType));
 
-                var batchRetryImplType = typeof(BatchRetryPipelineBehavior<>).MakeGenericType(wireMessageType);
+                Services.TryAddEnumerable(new ServiceDescriptor(serviceType: serviceType, serviceKey: consumerType,
+                    implementationType: consumerType, ServiceLifetime.Scoped));
 
-                Services.TryAddEnumerable(
-                    new ServiceDescriptor(batchPipelineServiceType, batchRetryImplType, ServiceLifetime.Scoped));
-                return;
-            }
+                if (TryUnwrapBatchMessageType(messageType, out var wireMessageType))
+                {
+                    MessageKeys.AddMessageKey(wireMessageType, consumerType);
 
-            MessageKeys.AddMessageKey(messageType, consumerType);
-        });
+                    Services.AddKeyedSingleton(typeof(IBatchAccumulator<>).MakeGenericType(wireMessageType),
+                        consumerType, (sp, _) =>
+                        {
+                            var batchAccumulatorFactoryService = (IBatchAccumulatorFactory)sp
+                                .GetRequiredService(typeof(BatchAccumulatorFactory<,>)
+                                    .MakeGenericType(consumerType, wireMessageType));
+                            return batchAccumulatorFactoryService.CreateBatchAccumulator();
+                        });
+
+                    var batchPipelineServiceType = typeof(IConsumerPipelineBehavior<>)
+                        .MakeGenericType(typeof(IBatch<>).MakeGenericType(wireMessageType));
+
+                    var batchRetryImplType = typeof(BatchRetryPipelineBehavior<>).MakeGenericType(wireMessageType);
+
+                    Services.TryAddEnumerable(
+                        new ServiceDescriptor(batchPipelineServiceType, batchRetryImplType, ServiceLifetime.Scoped));
+                    return;
+                }
+
+                MessageKeys.AddMessageKey(messageType, consumerType);
+            });
+    }
 
     private static bool TryUnwrapBatchMessageType(Type messageType, out Type innerType)
     {

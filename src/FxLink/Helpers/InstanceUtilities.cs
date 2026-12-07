@@ -5,7 +5,7 @@ using FxLink.Exceptions;
 
 namespace FxLink.Helpers;
 
-public static class InstanceUltilities
+public static class InstanceUtilities
 {
     private static readonly ConcurrentDictionary<Type, Func<object>> Factories = new();
 

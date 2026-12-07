@@ -1,0 +1,6 @@
+@JobConsumerTest_HostAddress = http://localhost:5134
+
+GET {{JobConsumerTest_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
