@@ -58,6 +58,7 @@ public class NatsRequeueOnFailureTests
         var startTask = connector.StartAsync(cts.Token);
         try
         {
+            await connector.WaitUntilReadyAsync(startTask);
             // Consumers only receive what's published after they exist (DeliverPolicy.New), so wait for
             // the probe's consumer before publishing.
             string consumerName = null;

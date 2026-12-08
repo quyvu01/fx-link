@@ -73,6 +73,8 @@ public class ServerSupervisorTests
             }
         }
 
+        public Task ReadyAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
         public Task StopAsync(CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref _stopCount);

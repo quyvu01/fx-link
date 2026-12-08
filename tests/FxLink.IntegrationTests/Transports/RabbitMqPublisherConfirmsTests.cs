@@ -74,6 +74,7 @@ public class RabbitMqPublisherConfirmsTests
             var startTask = connector.StartAsync(cts.Token);
             try
             {
+                await connector.WaitUntilReadyAsync(startTask);
                 await Polling.WaitUntilAsync(() => QueueNames(http, escaped).Any(IsCollectorQueue),
                     TimeSpan.FromSeconds(20), pollMs: 200);
                 await body(http, escaped, publisher);

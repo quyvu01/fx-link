@@ -7,6 +7,7 @@ using FxLink.Implementations;
 using FxLink.Aws.Sqs.Abstractions;
 using FxLink.Aws.Sqs.Extensions;
 using FxLink.Aws.Sqs.Registries;
+using FxLink.Supervision;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -20,14 +21,19 @@ internal sealed class SqsClient(
     : IMessageBrokerConnector, ISqsClient
 {
     private readonly ILogger<SqsClient> _logger = serviceProvider.GetRequiredService<ILogger<SqsClient>>();
-    private readonly MessageTypeResolver _messageTypeResolver = serviceProvider.GetRequiredService<MessageTypeResolver>();
-    private readonly IInMemoryResponseSetter _responseSetter = serviceProvider.GetRequiredService<IInMemoryResponseSetter>();
+
+    private readonly MessageTypeResolver _messageTypeResolver =
+        serviceProvider.GetRequiredService<MessageTypeResolver>();
+
+    private readonly IInMemoryResponseSetter _responseSetter =
+        serviceProvider.GetRequiredService<IInMemoryResponseSetter>();
+
+    private readonly ReadySignal _ready = new();
 
     // Populated by StartAsync, read by PublishAsync/the poll loop below — one SNS topic per
     // message type is the fan-out point (mirrors RabbitMq's fanout exchange), one SQS queue per
     // consumer type is what each poll loop reads from.
     private readonly Dictionary<Type, string> _topicArnsByMessageType = new();
-    private readonly Dictionary<Type, string> _queueUrlsByConsumerType = new();
 
     // Every queue subscribed to a given message type's topic — the fan-out set a delayed publish
     // (see SqsDelayMessageProvider) has to reconstruct by hand, since it can't go through SNS.
@@ -37,17 +43,18 @@ internal sealed class SqsClient(
     // ever read from or know about this one, so it's created fresh on every start and deleted in
     // StopAsync rather than being a stable, well-known name.
     private string _replyQueueUrl;
+
     public string ReplyQueueUrl => _replyQueueUrl ?? throw new InvalidOperationException(
         "The reply queue isn't ready yet — StartAsync must run before a request can be sent.");
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
+        _ready.Reset();
         // These three persist on this instance across restarts (the supervisor re-invokes
         // StartAsync on the same singleton) — without clearing them first, a restart would
         // append the same queue URL onto _queueUrlsByMessageType's lists again, duplicating the
         // delayed-publish fan-out set (see GetQueueUrlsForMessageType).
         _topicArnsByMessageType.Clear();
-        _queueUrlsByConsumerType.Clear();
         _queueUrlsByMessageType.Clear();
 
         var messageKeyMap = messageKeys.GetMessageKeys(); // messageType -> consumerTypes[]
@@ -86,7 +93,6 @@ internal sealed class SqsClient(
                 var queue = await sqsConnection.Sqs.CreateQueueAsync(
                     new CreateQueueRequest { QueueName = queueName }, cancellationToken);
                 var queueUrl = queue.QueueUrl;
-                _queueUrlsByConsumerType[consumerType] = queueUrl;
 
                 var queueArn = await GetQueueArnAsync(queueUrl, cancellationToken);
                 var messageTypes = group.ToArray();
@@ -118,6 +124,7 @@ internal sealed class SqsClient(
 
             // Run until StopAsync/host shutdown cancels this token — same contract as
             // RabbitMqClient.StartAsync (see IMessageBrokerConnector.StartAsync's doc comment).
+            _ready.Set();
             await Task.Delay(Timeout.Infinite, cancellationToken);
         }
         finally
@@ -133,6 +140,8 @@ internal sealed class SqsClient(
             }
         }
     }
+
+    public Task ReadyAsync(CancellationToken cancellationToken = default) => _ready.WaitAsync(cancellationToken);
 
     // A message type can override its SNS topic name via IMessageDefinition<TMessage>'s
     // MessageConfigurator.Name(...) — same mechanism RabbitMqClient.GetExchangeName uses. Unlike
@@ -233,7 +242,8 @@ internal sealed class SqsClient(
         };
 
         await sqsConnection.Sqs.SetQueueAttributesAsync(queueUrl,
-            new Dictionary<string, string> { [QueueAttributeName.RedrivePolicy] = JsonSerializer.Serialize(redrivePolicy) },
+            new Dictionary<string, string>
+                { [QueueAttributeName.RedrivePolicy] = JsonSerializer.Serialize(redrivePolicy) },
             token);
     }
 
@@ -398,7 +408,8 @@ internal sealed class SqsClient(
 
             if (response.Messages.Count == 0) continue;
 
-            await Task.WhenAll(response.Messages.Select(message => ProcessAndDeleteResponseAsync(queueUrl, message, token)));
+            await Task.WhenAll(response.Messages.Select(message =>
+                ProcessAndDeleteResponseAsync(queueUrl, message, token)));
         }
     }
 

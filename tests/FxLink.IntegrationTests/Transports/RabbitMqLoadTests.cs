@@ -43,6 +43,7 @@ public class RabbitMqLoadTests
         var startTask = connector.StartAsync(cts.Token);
         try
         {
+            await connector.WaitUntilReadyAsync(startTask);
             const int messageCount = 3000;
 
             await WarmUpAsync(publisher);

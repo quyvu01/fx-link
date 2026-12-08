@@ -84,6 +84,7 @@ public class RabbitMqOutageTests
         var startTask = connector.StartAsync(cts.Token);
         try
         {
+            await connector.WaitUntilReadyAsync(startTask);
             var before = await RequestWithRetryAsync(requester, "before-outage", TimeSpan.FromSeconds(15));
             before.Value.ShouldBe("before-outage");
 

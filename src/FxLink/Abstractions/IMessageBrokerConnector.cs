@@ -49,6 +49,12 @@ public interface IMessageBrokerConnector
     Task StartAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Completes once the running <see cref="StartAsync"/> call can publish and receive replies. Publishing
+    /// waits for it, so a publish made before the connector is started waits until it is (or is canceled).
+    /// </summary>
+    Task ReadyAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Gracefully stops the server and releases any held resources.
     /// </summary>
     /// <remarks>

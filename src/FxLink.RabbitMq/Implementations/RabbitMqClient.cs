@@ -8,6 +8,7 @@ using FxLink.RabbitMq.Exceptions;
 using FxLink.RabbitMq.Extensions;
 using FxLink.RabbitMq.Registries;
 using FxLink.Wrappers;
+using FxLink.Supervision;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using RabbitMQ.Client;
@@ -24,10 +25,19 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
     private readonly ConcurrentDictionary<string, Type> _exchangeMapCollectorType = [];
     private readonly IMessageKeys _messageKeys = serviceProvider.GetRequiredService<IMessageKeys>();
     private readonly ILogger<RabbitMqClient> _logger = serviceProvider.GetRequiredService<ILogger<RabbitMqClient>>();
-    private readonly MessageTypeResolver _messageTypeResolver = serviceProvider.GetRequiredService<MessageTypeResolver>();
-    private readonly IInMemoryResponseSetter _responseSetter = serviceProvider.GetRequiredService<IInMemoryResponseSetter>();
+
+    private readonly MessageTypeResolver _messageTypeResolver =
+        serviceProvider.GetRequiredService<MessageTypeResolver>();
+
+    private readonly IInMemoryResponseSetter _responseSetter =
+        serviceProvider.GetRequiredService<IInMemoryResponseSetter>();
+
+    private readonly ReadySignal _ready = new();
 
     private IConnection _connection;
+
+    // Exchanges this process has made sure exist, so each is declared once and not on every publish.
+    private readonly ConcurrentDictionary<string, bool> _publishExchanges = new();
 
     private Channel<IChannel> _channelPool;
 
@@ -62,12 +72,31 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
             }
             else
             {
+                _publishExchanges.TryRemove(message.ExchangeName, out _); // it may be gone: declare it again
                 _logger.LogWarning(
                     "Publish channel was closed by the broker while publishing to exchange {ExchangeName}; replacing it in the pool",
                     message.ExchangeName);
                 await _channelPool.Writer.WriteAsync(await CreatePublishChannelAsync(token), token);
             }
         }
+    }
+
+    // As MassTransit does: publishing a message nobody consumes yet must not fail with NOT_FOUND (which also
+    // closes the channel), so the publisher declares the exchange itself.
+    public async Task EnsureExchangeAsync(string exchangeName, CancellationToken token = default)
+    {
+        if (_publishExchanges.ContainsKey(exchangeName)) return;
+        try
+        {
+            await DeclareExchangeAsync(exchangeName, token);
+        }
+        catch (OperationInterruptedException ex) when (ex.ShutdownReason?.ReplyCode is 403 or 406)
+        {
+            // Externally managed: it exists with other settings, or this user may not configure it.
+            _logger.LogDebug(ex, "Exchange {Exchange} was not declared by the publisher", exchangeName);
+        }
+
+        _publishExchanges.TryAdd(exchangeName, true);
     }
 
     public async Task DeclareExchangeAsync(string exchangeName, CancellationToken token = default)
@@ -103,6 +132,8 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
+        _ready.Reset();
+        _publishExchanges.Clear();
         var userName = _rabbitMqConfiguration.RabbitMqUserName;
         var password = _rabbitMqConfiguration.RabbitMqPassword;
         var connectionFactory = new ConnectionFactory
@@ -132,6 +163,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
         };
         _connection.RecoverySucceededAsync += (_, _) =>
         {
+            _publishExchanges.Clear(); // non-durable exchanges do not survive a broker restart
             _logger.LogInformation("RabbitMQ connection recovered successfully.");
             return Task.CompletedTask;
         };
@@ -275,7 +307,8 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
                             // We will try to resolve exchange to check if we have the message or not...
                             var connectorType = _exchangeMapCollectorType.GetValueOrDefault(ea.Exchange);
-                            if (connectorType is null && _messageTypeResolver.Resolve(ea.BasicProperties.Type) is { } messageType)
+                            if (connectorType is null && _messageTypeResolver.Resolve(ea.BasicProperties.Type) is
+                                    { } messageType)
                                 connectorType = typeof(IClientConnector<>).MakeGenericType(messageType);
 
                             // Every path below must ack or nack: an early return would leave the delivery
@@ -325,10 +358,12 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                     await using var declareChannel = await _connection
                         .CreateChannelAsync(cancellationToken: cancellationToken);
 
-                    await declareChannel.QueueDeclareAsync(queue: queueName, durable: _rabbitMqConfiguration.Durable, exclusive: false,
+                    await declareChannel.QueueDeclareAsync(queue: queueName, durable: _rabbitMqConfiguration.Durable,
+                        exclusive: false,
                         autoDelete: autoDelete, cancellationToken: cancellationToken);
 
-                    await declareChannel.QueueDeclareAsync(queue: deadLetterQueue, durable: _rabbitMqConfiguration.Durable, exclusive: false,
+                    await declareChannel.QueueDeclareAsync(queue: deadLetterQueue,
+                        durable: _rabbitMqConfiguration.Durable, exclusive: false,
                         autoDelete: autoDelete, cancellationToken: cancellationToken);
 
                     foreach (var messageType in messageTypes)
@@ -350,7 +385,8 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                             durable: _rabbitMqConfiguration.Durable, cancellationToken: cancellationToken);
 
                         var retryQueue = queueName.RetryConsumerName(messageType);
-                        await declareChannel.QueueDeclareAsync(retryQueue, durable: _rabbitMqConfiguration.Durable, exclusive: false,
+                        await declareChannel.QueueDeclareAsync(retryQueue, durable: _rabbitMqConfiguration.Durable,
+                            exclusive: false,
                             autoDelete: autoDelete, arguments: new Dictionary<string, object>
                             {
                                 ["x-dead-letter-exchange"] = exchangeName,
@@ -376,11 +412,14 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                 }
             });
         await Task.WhenAll(tasks);
-
+        // Only now: the publish channels exist and every queue is bound, so nothing published is unroutable.
+        _ready.Set();
         // Run until StopAsync/host shutdown cancels this token. Deliberately not tied to
         // ConnectionShutdownAsync — see the handler registered above for why.
         await Task.Delay(Timeout.Infinite, cancellationToken);
     }
+
+    public Task ReadyAsync(CancellationToken cancellationToken = default) => _ready.WaitAsync(cancellationToken);
 
     // Reply channel and consumer channels are consume-only: nothing calls GetChannelAsync() again on
     // its own once BasicConsumeAsync is set up, so nobody would ever notice (or act on) Stopping

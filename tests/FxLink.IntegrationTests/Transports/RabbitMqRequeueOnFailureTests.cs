@@ -71,6 +71,7 @@ public class RabbitMqRequeueOnFailureTests
             var startTask = connector.StartAsync(cts.Token);
             try
             {
+                await connector.WaitUntilReadyAsync(startTask);
                 // Publishing before the consumer's queue is bound would drop the probe as unroutable,
                 // so wait until the queue exists in this vhost first.
                 await Polling.WaitUntilAsync(() =>

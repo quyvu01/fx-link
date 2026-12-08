@@ -5,11 +5,13 @@ using FxLink.BackgroundServices;
 using FxLink.Extensions;
 using FxLink.Implementations;
 using FxLink.Implementations.JobService;
+using FxLink.Implementations.JobService.JobStateMachines.Events;
 using FxLink.InMemory;
 using FxLink.InternalPipelineBehaviors;
 using FxLink.Supervision;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace FxLink.Registries.Implementations;
 
@@ -109,12 +111,13 @@ internal class Configurator(IServiceCollection services) : IConfigurator
                 {
                     Services.TryAddEnumerable(new ServiceDescriptor(serviceType: serviceType, serviceKey: consumerType,
                         implementationType: consumerType, ServiceLifetime.Scoped));
-                    var requestMessage = typeof(IJobRequest<>).MakeGenericType(messageType);
+                    var requestMessage = typeof(IJobSubmit<>).MakeGenericType(messageType);
                     var jobServiceType = typeof(IConsumer<>).MakeGenericType(requestMessage);
-                    var implementationType = typeof(JobConsumer<>).MakeGenericType(messageType);
+                    var implementationType = typeof(JobSubmittedConsumer<>).MakeGenericType(messageType);
                     Services.TryAddEnumerable(new ServiceDescriptor(serviceType: jobServiceType, serviceKey: jobServiceType,
                         implementationType: implementationType, ServiceLifetime.Scoped));
                     MessageKeys.AddMessageKey(requestMessage, jobServiceType);
+                    AddJobRuntime(consumerType, messageType);
                     return;
                 }
 
@@ -147,6 +150,30 @@ internal class Configurator(IServiceCollection services) : IConfigurator
 
                 MessageKeys.AddMessageKey(messageType, consumerType);
             });
+    }
+
+    // Everything an instance needs to actually run the jobs of this consumer.
+    private void AddJobRuntime(Type consumerType, Type jobType)
+    {
+        Services.TryAddSingleton<JobRunner>();
+        Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, JobHeartbeatService>());
+        Services.AddSingleton(new JobTypeRegistration(JobTypeIds.Of(jobType)));
+
+        var startJobConsumer = typeof(StartJobConsumer<,>).MakeGenericType(consumerType, jobType);
+        AddRuntimeConsumer(typeof(IStartJob), startJobConsumer);
+        AddRuntimeConsumer(typeof(ICheckJobAttemptStatus), typeof(CheckJobAttemptStatusConsumer));
+        AddRuntimeConsumer(typeof(ICancelRunningJob), typeof(CancelRunningJobConsumer));
+
+        var finalizeJobConsumer = typeof(FinalizeJobConsumer<>).MakeGenericType(jobType);
+        AddRuntimeConsumer(typeof(ICompleteJob), finalizeJobConsumer);
+        AddRuntimeConsumer(typeof(IFaultJob), finalizeJobConsumer);
+    }
+
+    private void AddRuntimeConsumer(Type messageType, Type consumerType)
+    {
+        Services.TryAddEnumerable(new ServiceDescriptor(serviceType: typeof(IConsumer<>).MakeGenericType(messageType),
+            serviceKey: consumerType, implementationType: consumerType, ServiceLifetime.Scoped));
+        MessageKeys.AddMessageKey(messageType, consumerType);
     }
 
     private static bool TryUnwrapBatchMessageType(Type messageType, out Type innerType)

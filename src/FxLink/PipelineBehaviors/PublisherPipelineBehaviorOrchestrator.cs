@@ -25,8 +25,18 @@ internal sealed class PublisherPipelineBehaviorOrchestrator<TMessage>(IServicePr
             .GetServices<IPublisherPipelineBehavior<TMessage>>();
         if (exclude is not null) pipelineBehaviors = pipelineBehaviors.Where(b => !exclude(b));
         var func = pipelineBehaviors.Reverse()
-            .Aggregate((PublisherHandlerDelegate)(ct => client.SendAsync(message, context, ct)),
+            .Aggregate((PublisherHandlerDelegate)SendAsync,
                 (acc, next) => ct => next.PublishAsync(message, context, acc, ct));
         await func.Invoke(token);
+        return;
+
+        // Waits here, at the very end, so a behavior that never reaches the broker (the Outbox storing the
+        // message) does not depend on it being up. The in-memory transport has no connector to wait for.
+        async Task SendAsync(CancellationToken ct)
+        {
+            if (serviceProvider.GetService<IMessageBrokerConnector>() is { } connector)
+                await connector.ReadyAsync(ct);
+            await client.SendAsync(message, context, ct);
+        }
     }
 }

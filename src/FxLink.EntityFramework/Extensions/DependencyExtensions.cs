@@ -22,4 +22,18 @@ public static class DependencyExtensions
         stateMachineSetup.Services.AddKeyedSingleton<StateMachineEntityFrameworkOptions>(
             configurator.StateMachineInstanceType, configurator.ToOptions());
     }
+
+    public static void EntityFrameworkRepository(this IJobConsumerConfigurator jobConsumerConfigurator,
+        [NotNull] Action<IStateMachineEntityFrameworkConfigurator> options)
+    {
+        ArgumentNullException.ThrowIfNull(jobConsumerConfigurator);
+        ArgumentNullException.ThrowIfNull(options);
+        if (jobConsumerConfigurator is not IJobConsumerConfiguratorInternal internalConfig) return;
+        var jobStateMachineSetup = internalConfig.JobStateMachineSetupCallback.Invoke();
+        jobStateMachineSetup.EntityFrameworkRepository(options);
+        var jobTypeStateMachineSetup = internalConfig.JobTypeStateMachineSetupCallback.Invoke();
+        jobTypeStateMachineSetup.EntityFrameworkRepository(options);
+        var jobAttemptStateMachineSetup = internalConfig.JobAttemptStateMachineSetupCallback.Invoke();
+        jobAttemptStateMachineSetup.EntityFrameworkRepository(options);
+    }
 }

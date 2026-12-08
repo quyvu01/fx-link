@@ -71,6 +71,7 @@ public class RabbitMqMessageTypeResolutionTests
             var startTask = connector.StartAsync(cts.Token);
             try
             {
+                await connector.WaitUntilReadyAsync(startTask);
                 string queueName = null;
                 await Polling.WaitUntilAsync(() =>
                 {

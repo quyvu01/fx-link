@@ -83,6 +83,7 @@ public class NatsLifecycleTests
         {
             using var cts = new CancellationTokenSource();
             var startTask = connector.StartAsync(cts.Token);
+            await connector.WaitUntilReadyAsync(startTask);
 
             var response = await RequestWithRetryAsync(requester, $"round-{round}", TimeSpan.FromSeconds(15));
             response.Value.ShouldBe($"round-{round}");

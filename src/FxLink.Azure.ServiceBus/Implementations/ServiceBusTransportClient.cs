@@ -6,6 +6,7 @@ using FxLink.Azure.ServiceBus.Abstractions;
 using FxLink.Azure.ServiceBus.Constants;
 using FxLink.Azure.ServiceBus.Registries;
 using FxLink.Azure.ServiceBus.Topology;
+using FxLink.Supervision;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -22,10 +23,12 @@ internal sealed class ServiceBusTransportClient(
     private readonly ILogger<ServiceBusTransportClient> _logger =
         serviceProvider.GetService<ILogger<ServiceBusTransportClient>>();
 
-    private readonly IInMemoryResponseSetter _responseSetter = serviceProvider.GetRequiredService<IInMemoryResponseSetter>();
+    private readonly IInMemoryResponseSetter _responseSetter =
+        serviceProvider.GetRequiredService<IInMemoryResponseSetter>();
 
     private readonly ConcurrentDictionary<string, ServiceBusSender> _senders = new();
     private readonly ConcurrentDictionary<Type, string> _topicNamesByMessageType = new();
+    private readonly ReadySignal _ready = new();
 
     private int _fatalErrors;
 
@@ -37,6 +40,7 @@ internal sealed class ServiceBusTransportClient(
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
+        _ready.Reset();
         var topology = topologyBuilder.Build();
         if (configuration.AutoProvision)
             await provisioner.ProvisionAsync(topology, cancellationToken);
@@ -87,6 +91,7 @@ internal sealed class ServiceBusTransportClient(
 
             // Run until StopAsync/host shutdown cancels the token — same contract as RabbitMqClient.StartAsync — or
             // until unrecoverable errors fault the connector.
+            _ready.Set();
             var cancelled = Task.Delay(Timeout.Infinite, cancellationToken);
             if (await Task.WhenAny(cancelled, fault.Task) == fault.Task)
                 ExceptionDispatchInfo.Capture(await fault.Task).Throw();
@@ -100,6 +105,8 @@ internal sealed class ServiceBusTransportClient(
             if (replyProcessor is not null) await StopAsync(replyProcessor);
         }
     }
+
+    public Task ReadyAsync(CancellationToken cancellationToken = default) => _ready.WaitAsync(cancellationToken);
 
     private async Task StopAsync(ServiceBusProcessor processor)
     {

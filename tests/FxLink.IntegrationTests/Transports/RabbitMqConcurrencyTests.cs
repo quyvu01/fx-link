@@ -46,6 +46,7 @@ public class RabbitMqConcurrencyTests
         var startTask = connector.StartAsync(cts.Token);
         try
         {
+            await connector.WaitUntilReadyAsync(startTask);
             // Warm the topology up first (exchange/queue/consumer all declared) so the burst below
             // measures concurrent in-flight handling, not cold-start setup time.
             await WarmUpAsync(requester);

@@ -82,6 +82,11 @@ internal class RabbitMqClientConnector<TMessage>(
             routingKey = responseContext.Headers.Get<string>(DistributedConfigurators.Headers.ReplyToKey);
 
         var exchangeName = GetExchangeName(context, deliveryKind);
+        // Plain publishes only. A request still fails fast when nobody serves it, replies use the default
+        // exchange, and retry/dead-letter exchanges are declared with the consumer that owns them.
+        if (context is IPublishContext && deliveryKind is not (DistributedConfigurators.DeliveryKinds.Retry
+                or DistributedConfigurators.DeliveryKinds.DeadLetter))
+            await client.EnsureExchangeAsync(exchangeName, token);
         await client.PublishMessageAsync(new MessagePublisher(exchangeName, routingKey, props, messageBytes), token);
     }
 

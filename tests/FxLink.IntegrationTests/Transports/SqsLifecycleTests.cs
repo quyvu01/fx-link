@@ -71,6 +71,7 @@ public class SqsLifecycleTests
         {
             using var cts = new CancellationTokenSource();
             var startTask = connector.StartAsync(cts.Token);
+            await connector.WaitUntilReadyAsync(startTask);
             await Polling.WaitUntilAsync(
                 () => sqsClient.GetQueueUrlsForMessageType(typeof(CollectedMessage)).Count > 0,
                 TimeSpan.FromSeconds(10));
@@ -105,6 +106,7 @@ public class SqsLifecycleTests
         // is coarse, not because real SQS is this slow.
         using var finalCts = new CancellationTokenSource();
         var finalStart = connector.StartAsync(finalCts.Token);
+        await connector.WaitUntilReadyAsync(finalStart);
         await Polling.WaitUntilAsync(
             () => new[] { 1, 2, 3 }.All(seq => CollectorConsumer.Received.Count(s => s == seq) == 1),
             TimeSpan.FromSeconds(90));

@@ -81,6 +81,7 @@ public class RabbitMqDurableTests
             var startTask = connector.StartAsync(cts.Token);
             try
             {
+                await connector.WaitUntilReadyAsync(startTask);
                 // A full round trip proves the topology declares succeeded and that persistent
                 // publishing doesn't break request/response (responses are deliberately not persistent).
                 EchoResponse response = null;

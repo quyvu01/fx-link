@@ -47,8 +47,12 @@ internal static class RabbitMqNamingExtensions
     {
         internal string DeadLetterQueueName() => $"{consumerName}.deadletter";
 
-        internal string RetryConsumerName(Type exchangeType) =>
-            $"{consumerName}.retry.{exchangeType.GetExchangeName().Split('.').LastOrDefault()}";
+        // A generic message needs its whole name: the last segment alone is the same for X, Fault<X> and
+        // IJobCompleted<X>, and one queue cannot dead-letter to three exchanges. Non-generic names are kept
+        // as they were, so queues that already exist keep matching.
+        internal string RetryConsumerName(Type exchangeType) => exchangeType.IsGenericType
+            ? $"{consumerName}.retry.{GetSafeTypeName(exchangeType).ToLowerInvariant()}"
+            : $"{consumerName}.retry.{exchangeType.GetExchangeName().Split('.').LastOrDefault()}";
     }
 
     extension(string exchangeName)

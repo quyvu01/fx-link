@@ -7,6 +7,7 @@ using FxLink.Nats.Abstractions;
 using FxLink.Nats.Constants;
 using FxLink.Nats.Extensions;
 using FxLink.Nats.Registries;
+using FxLink.Supervision;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NATS.Client.Core;
@@ -26,8 +27,14 @@ internal sealed class NatsClient(
     private const string ReplyToHeader = "ReplyTo";
 
     private readonly ILogger<NatsClient> _logger = serviceProvider.GetService<ILogger<NatsClient>>();
-    private readonly MessageTypeResolver _messageTypeResolver = serviceProvider.GetRequiredService<MessageTypeResolver>();
-    private readonly IInMemoryResponseSetter _responseSetter = serviceProvider.GetRequiredService<IInMemoryResponseSetter>();
+
+    private readonly MessageTypeResolver _messageTypeResolver =
+        serviceProvider.GetRequiredService<MessageTypeResolver>();
+
+    private readonly IInMemoryResponseSetter _responseSetter =
+        serviceProvider.GetRequiredService<IInMemoryResponseSetter>();
+
+    private readonly ReadySignal _ready = new();
 
     // subject -> the message type published on it. Consumed messages are resolved by the subject they
     // were delivered on first — it's fixed by the topology, not by whoever published — and only fall
@@ -47,6 +54,7 @@ internal sealed class NatsClient(
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
+        _ready.Reset();
         await natsConnection.Connection.ConnectAsync();
         EnsureJetStreamAvailable();
         DetectServerCapabilities();
@@ -120,6 +128,8 @@ internal sealed class NatsClient(
             }
         }
     }
+
+    public Task ReadyAsync(CancellationToken cancellationToken = default) => _ready.WaitAsync(cancellationToken);
 
     // Runs body until cancelled, retrying after failures. Once it has failed
     // ConsumeFailureThreshold times in a row it stops retrying and reports the last exception through
@@ -311,11 +321,11 @@ internal sealed class NatsClient(
     {
         var consumer = await natsConnection.JetStream
             .GetConsumerAsync(natsConfiguration.StreamName, consumerName, token);
-        
+
         var messagesAsync = consumer.ConsumeAsync(serializer: NatsUtf8PrimitivesSerializer<string>.Default,
             opts: new NatsJSConsumeOpts { MaxMsgs = natsConfiguration.MaxAckPending },
             cancellationToken: token);
-        
+
         await foreach (var message in messagesAsync)
             // Not awaited: MaxAckPending already caps how many can be in flight, so handlers run
             // concurrently instead of head-of-line blocking behind one slow message.
@@ -327,8 +337,13 @@ internal sealed class NatsClient(
     // consumerType, no IConsumerConnector<TMessage> — it completes an in-process await instead).
     private async Task ReplyAsync(CancellationToken token)
     {
-        await foreach (var message in natsConnection.Connection.SubscribeAsync(ReplySubject,
-                           serializer: NatsUtf8PrimitivesSerializer<string>.Default, cancellationToken: token))
+        await using var subscription = await natsConnection.Connection.SubscribeCoreAsync(ReplySubject,
+            serializer: NatsUtf8PrimitivesSerializer<string>.Default, cancellationToken: token);
+        // The round trip makes sure the server has the subscription before a request can ask for a reply on it.
+        await natsConnection.Connection.PingAsync(token);
+        _ready.Set();
+
+        await foreach (var message in subscription.Msgs.ReadAllAsync(token))
         {
             try
             {
@@ -362,7 +377,8 @@ internal sealed class NatsClient(
                           _messageTypeResolver.Resolve(GetMessageTypeHeader(message.Headers));
         return messageType is null
             ? null
-            : serviceProvider.GetService(typeof(IClientConnector<>).MakeGenericType(messageType)) as AbstractNatsConnector;
+            : serviceProvider.GetService(typeof(IClientConnector<>).MakeGenericType(messageType)) as
+                AbstractNatsConnector;
     }
 
     private static string GetMessageTypeHeader(NatsHeaders headers) =>

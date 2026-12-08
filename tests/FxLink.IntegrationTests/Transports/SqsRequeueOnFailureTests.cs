@@ -59,6 +59,7 @@ public class SqsRequeueOnFailureTests
         var startTask = connector.StartAsync(cts.Token);
         try
         {
+            await connector.WaitUntilReadyAsync(startTask);
             await Polling.WaitUntilAsync(
                 () => sqsClient.GetQueueUrlsForMessageType(typeof(RequeueProbe)).Count > 0,
                 TimeSpan.FromSeconds(10));

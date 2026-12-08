@@ -8,6 +8,7 @@ public sealed class ConvertVideoConsumer(ILogger<ConvertVideoConsumer> logger) :
     public async Task RunAsync(IJobConsumeContext<IConvertVideoRequest> context)
     {
         logger.LogInformation("Start converting video!");
-        await Task.Delay(TimeSpan.FromSeconds(5)); // Video converting similation
+        await Task.Delay(TimeSpan.FromSeconds(15), context.CancellationToken); // Video converting simulation
+        logger.LogInformation("Video converted!");
     }
 }
