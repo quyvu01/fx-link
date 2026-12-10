@@ -6,7 +6,6 @@ internal sealed class JobTypeStateMachineInstance : IStateMachineInstance, IVers
 {
     /// <summary>The JobTypeId.</summary>
     public Guid CorrelationId { get; set; }
-
     public int ConcurrentJobLimit { get; set; } = 1;
     public int? GlobalConcurrentJobLimit { get; set; }
     public List<ActiveJob> ActiveJobs { get; set; } = [];

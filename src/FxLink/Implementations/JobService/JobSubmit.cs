@@ -1,4 +1,5 @@
 using FxLink.Abstractions.JobService;
+using FxLink.Implementations.JobService.JobStateMachines.Events;
 
 namespace FxLink.Implementations.JobService;
 

@@ -156,7 +156,7 @@ internal class Configurator(IServiceCollection services) : IConfigurator
     private void AddJobRuntime(Type consumerType, Type jobType)
     {
         Services.TryAddSingleton<JobRunner>();
-        Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, JobHeartbeatService>());
+        Services.AddHostedService<JobHeartbeatService>();
         Services.AddSingleton(new JobTypeRegistration(JobTypeIds.Of(jobType)));
 
         var startJobConsumer = typeof(StartJobConsumer<,>).MakeGenericType(consumerType, jobType);

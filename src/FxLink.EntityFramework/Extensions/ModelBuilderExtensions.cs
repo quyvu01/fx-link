@@ -23,7 +23,7 @@ public static class ModelBuilderExtensions
             json => JsonSerializer.Deserialize<List<T>>(json, JsonSerializerOptions.Default),
             new ValueComparer<List<T>>(
                 (left, right) => left.SequenceEqual(right),
-                list => list.Aggregate(0, (hash, item) => HashCode.Combine(hash, item)),
+                list => list.Aggregate(0, HashCode.Combine),
                 list => list.ToList()));
 
     extension(ModelBuilder modelBuilder)

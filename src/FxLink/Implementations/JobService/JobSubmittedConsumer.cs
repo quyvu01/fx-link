@@ -1,6 +1,5 @@
 using System.Text.Json;
 using FxLink.Abstractions;
-using FxLink.Abstractions.JobService;
 using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Extensions;

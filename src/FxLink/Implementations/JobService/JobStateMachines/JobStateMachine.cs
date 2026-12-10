@@ -1,4 +1,3 @@
-using FxLink.Abstractions.JobService;
 using FxLink.Abstractions.StateMachine;
 using FxLink.Contexts;
 using FxLink.Implementations.JobService.JobStateMachines.Events;
@@ -48,18 +47,7 @@ internal sealed class JobStateMachine : StateMachine<JobStateMachineInstance>
         _settings = settings;
         ConfigureEvents();
 
-        Initially(When(JobSubmitted)
-            .Then(ctx =>
-            {
-                ctx.Instance.JobTypeId = ctx.Message.JobTypeId;
-                ctx.Instance.AssemblyQualifiedName = ctx.Message.AssemblyQualifiedName;
-                ctx.Instance.Properties = ctx.Message.Properties;
-                ctx.Instance.ReceivedTime = DateTime.UtcNow;
-                ctx.Instance.AttemptId = Id.New();
-            })
-            .TransitionTo(AllocatingJobSlot)
-            .Publish<IAllocateJobSlot>(AllocateSlot));
-
+        ConfigureJobSubmitted();
         ConfigureSlotAllocation();
         ConfigureAttemptOutcomes();
         ConfigureProgress();
@@ -103,6 +91,21 @@ internal sealed class JobStateMachine : StateMachine<JobStateMachineInstance>
             s.DelayProvider = ctx => ctx.Instance.RetryDelay ?? TimeSpan.Zero;
             s.Received = r => r.CorrelationId(x => x.Message.JobId);
         });
+    }
+
+    private void ConfigureJobSubmitted()
+    {
+        Initially(When(JobSubmitted)
+            .Then(ctx =>
+            {
+                ctx.Instance.JobTypeId = ctx.Message.JobTypeId;
+                ctx.Instance.AssemblyQualifiedName = ctx.Message.AssemblyQualifiedName;
+                ctx.Instance.Properties = ctx.Message.Properties;
+                ctx.Instance.ReceivedTime = DateTime.UtcNow;
+                ctx.Instance.AttemptId = Id.New();
+            })
+            .TransitionTo(AllocatingJobSlot)
+            .Publish<IAllocateJobSlot>(AllocateSlot));
     }
 
     private void ConfigureSlotAllocation()

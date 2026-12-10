@@ -7,6 +7,7 @@ using FxLink.Implementations.JobService.JobStateMachines.Events;
 using FxLink.Registries;
 using FxLink.Registries.Implementations;
 using FxLink.Serialization;
+using FxLink.Statics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -21,7 +22,7 @@ internal sealed class JobRunner(IServiceProvider serviceProvider, ILogger<JobRun
     private readonly ConcurrentDictionary<Guid, RunningJob> _jobs = [];
     private volatile bool _stopping;
 
-    public Guid InstanceId { get; } = Guid.NewGuid();
+    public Guid InstanceId { get; } = Id.New();
 
     public IJobConsumerConfigurator Settings { get; } =
         serviceProvider.GetService<IJobConsumerConfigurator>() ?? new JobConsumerConfigurator();

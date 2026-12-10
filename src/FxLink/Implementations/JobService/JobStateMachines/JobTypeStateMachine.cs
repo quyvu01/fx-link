@@ -13,7 +13,6 @@ internal sealed class JobTypeStateMachine : StateMachine<JobTypeStateMachineInst
     private readonly IJobConsumerConfigurator _settings;
     public IState Active { get; private set; }
     public IState Idle { get; private set; }
-
     public IEvent<IAllocateJobSlot> JobSlotRequested { get; private set; }
     public IEvent<IJobSlotReleased> JobSlotReleased { get; private set; }
     public IEvent<ISetConcurrentJobLimit> SetConcurrentJobLimit { get; private set; }
@@ -26,8 +25,7 @@ internal sealed class JobTypeStateMachine : StateMachine<JobTypeStateMachineInst
         Event(JobSlotReleased, e => e.CorrelationId(x => x.Message.JobTypeId).OnMissingInstance(m => m.Discard()));
         Event(SetConcurrentJobLimit, e => e.CorrelationId(x => x.Message.JobTypeId));
 
-        During([Initial, Active, Idle],
-            When(JobSlotRequested)
+        During([Initial, Active, Idle], When(JobSlotRequested)
                 .IfElse(TryAllocate,
                     allocated => allocated
                         .TransitionTo(Active)

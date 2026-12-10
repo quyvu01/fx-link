@@ -1,6 +1,13 @@
 // The public side of a job: commands an application sends, and notifications it can consume.
 // A failed job is additionally published as Fault<TJob> (FxLink.Faults), like any other faulted message.
-namespace FxLink.Abstractions.JobService;
+
+namespace FxLink.Implementations.JobService.JobStateMachines.Events;
+
+public interface IJobSubmit<out TJob> where TJob : class
+{
+    Guid JobId { get; }
+    TJob Job { get; }
+}
 
 public interface ICancelJob
 {
@@ -44,7 +51,7 @@ public interface IJobCompleted
 }
 
 /// <summary><see cref="IJobCompleted"/> for one job type, with the job itself.</summary>
-public interface IJobCompleted<TJob> where TJob : class
+public interface IJobCompleted<out TJob> where TJob : class
 {
     Guid JobId { get; }
     TJob Job { get; }

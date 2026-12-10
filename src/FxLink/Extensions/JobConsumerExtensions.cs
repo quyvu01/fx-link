@@ -2,8 +2,8 @@ using FxLink.Abstractions;
 using FxLink.Abstractions.JobService;
 using FxLink.Implementations.JobService;
 using FxLink.Implementations.JobService.JobStateMachines;
+using FxLink.Implementations.JobService.JobStateMachines.Events;
 using FxLink.Registries;
-using FxLink.Registries.Implementations;
 using FxLink.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -30,16 +30,14 @@ public static class JobConsumerExtensions
     extension(IPublisher publisher)
     {
         public Task CancelJobAsync(Guid jobId, string reason = null, CancellationToken token = default) =>
-            publisher.PublishAsync<ICancelJob>(
+            publisher.PublishAsync(
                 MessageContractActivator.CreateFrom<ICancelJob>(new { JobId = jobId, Reason = reason }), token);
 
         public Task RetryJobAsync(Guid jobId, CancellationToken token = default) =>
-            publisher.PublishAsync<IRetryJob>(
-                MessageContractActivator.CreateFrom<IRetryJob>(new { JobId = jobId }), token);
+            publisher.PublishAsync(MessageContractActivator.CreateFrom<IRetryJob>(new { JobId = jobId }), token);
 
         public Task FinalizeJobAsync(Guid jobId, CancellationToken token = default) =>
-            publisher.PublishAsync<IFinalizeJob>(
-                MessageContractActivator.CreateFrom<IFinalizeJob>(new { JobId = jobId }), token);
+            publisher.PublishAsync(MessageContractActivator.CreateFrom<IFinalizeJob>(new { JobId = jobId }), token);
 
         public Task SubmitJobAsync<TJob>(Guid id, TJob job, CancellationToken token = default) where TJob : class
         {
