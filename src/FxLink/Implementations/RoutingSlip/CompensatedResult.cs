@@ -1,6 +1,6 @@
 using FxLink.Abstractions.RoutingSlip;
 
-namespace FxLink.Implementations;
+namespace FxLink.Implementations.RoutingSlip;
 
 internal sealed class CompensatedResult(bool isCompensated, Exception exception) : ICompensatedResult
 {

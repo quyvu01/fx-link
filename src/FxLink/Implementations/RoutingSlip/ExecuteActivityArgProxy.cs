@@ -1,8 +1,7 @@
-using FxLink.Contexts;
 using FxLink.Abstractions.RoutingSlip;
-using FxLink.Implementations.RoutingSlip;
+using FxLink.Contexts;
 
-namespace FxLink.Implementations;
+namespace FxLink.Implementations.RoutingSlip;
 
 internal abstract class ExecuteActivityArgProxy
 {
