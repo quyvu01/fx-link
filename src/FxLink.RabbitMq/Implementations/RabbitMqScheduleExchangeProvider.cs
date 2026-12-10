@@ -41,11 +41,11 @@ internal sealed class RabbitMqScheduleExchangeProvider(IRabbitMqClient client, I
         var nativeHeaders =
             context.Headers.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
         nativeHeaders["x-delay"] = delayInMs;
+        nativeHeaders[DistributedConfigurators.Headers.MessageTypeKey] = typeof(TMessage).AssemblyQualifiedName;
         var props = new BasicProperties
         {
             CorrelationId = context.CorrelationId.ToString(),
-            Headers = nativeHeaders,
-            Type = typeof(TMessage).AssemblyQualifiedName
+            Headers = nativeHeaders
         };
 
         var routingKey = string.Empty;

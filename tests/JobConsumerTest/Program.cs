@@ -77,7 +77,6 @@ builder.Services.AddFxLink(opts =>
     opts.AddRabbitMq(config =>
     {
         config.Host("localhost", "fxlink");
-        config.Durable(true);
     });
     
     opts.UseRabbitMqDelayScheduler();

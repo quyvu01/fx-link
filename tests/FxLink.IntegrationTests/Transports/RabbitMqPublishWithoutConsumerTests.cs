@@ -25,7 +25,6 @@ public class RabbitMqPublishWithoutConsumerTests
         services.AddFxLink(o => o.AddRabbitMq(c =>
         {
             c.Host("localhost", "/");
-            c.Durable(true);
             c.PublisherConfirms(confirms);
         }));
         await using var provider = services.BuildServiceProvider();

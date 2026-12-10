@@ -17,6 +17,7 @@ public class MessageTypeResolverTests
 
     private sealed record NotConsumed(string Value);
 
+
     private sealed class NamedMessageDefinition : MessageDefinition<NamedMessage>
     {
         public override void Configure(IMessageConfigurator<NamedMessage> options) =>

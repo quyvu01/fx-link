@@ -27,9 +27,13 @@ public interface IRabbitMqConfigurator
 
     /// <summary>
     /// Declares queues, exchanges, retry and dead-letter topology as durable and publishes messages as
-    /// persistent, so they survive a broker restart. Defaults to <c>false</c> (transient topology).
-    /// Switching an existing deployment requires deleting or renaming its already-declared queues and
+    /// persistent, so they survive a broker restart. Defaults to <c>true</c> (as in MassTransit).
+    /// Changing it for an existing deployment requires deleting or renaming its already-declared queues and
     /// exchanges, because RabbitMQ rejects re-declaring them with a different durability.
+    /// <para>
+    /// With <c>false</c>, a receive endpoint also has to be <c>AutoDelete</c>: it is then a temporary queue,
+    /// declared exclusive to this instance. RabbitMQ 4 refuses a queue that is neither durable nor exclusive.
+    /// </para>
     /// The per-instance reply queue stays exclusive and non-durable regardless.
     /// </summary>
     void Durable(bool durable);

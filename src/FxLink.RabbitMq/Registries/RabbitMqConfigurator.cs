@@ -12,7 +12,7 @@ internal sealed class RabbitMqConfigurator : IRabbitMqConfigurator
     private int _poolSizeValue = RabbitMqConstants.DefaultPoolSize;
     private ushort _prefetchCountValue = RabbitMqConstants.DefaultPrefetchCount;
     private ushort _concurrentMessageLimitValue = RabbitMqConstants.DefaultConcurrentMessageLimit;
-    private bool _durableValue;
+    private bool _durableValue = true;
     private TimeSpan? _requeueOnFailureDelayValue;
     private bool _publisherConfirmsValue = true;
     private Action<ConnectionFactory> _configureConnectionValue;

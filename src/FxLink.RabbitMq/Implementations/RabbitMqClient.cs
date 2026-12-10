@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using FxLink.Configurators;
+using System.Text;
 using System.Threading.Channels;
 using FxLink.Abstractions;
 using FxLink.Implementations;
@@ -205,7 +207,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                 replyConsumer.ReceivedAsync += async (sender, ea) =>
                 {
                     var ackChannel = ((AsyncEventingBasicConsumer)sender).Channel;
-                    var messageType = ea.BasicProperties.Type;
+                    var messageType = GetMessageTypeName(ea.BasicProperties);
                     // Only a Result<TResponse> some request in this process is waiting on — never Type.GetType.
                     var connector = ResolveConnector(_responseSetter.ResolveResultType(messageType) is { } resultType
                         ? typeof(IClientConnector<>).MakeGenericType(resultType)
@@ -277,6 +279,9 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                 };
 
                 var deadLetterQueue = queueName.DeadLetterQueueName();
+                // A temporary endpoint (auto-delete and not durable) belongs to this instance alone, as in
+                // MassTransit. RabbitMQ 4 no longer allows a transient queue that is not exclusive.
+                var exclusive = autoDelete && !_rabbitMqConfiguration.Durable;
 
                 await DeclareTopologyAsync();
 
@@ -307,7 +312,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
                             // We will try to resolve exchange to check if we have the message or not...
                             var connectorType = _exchangeMapCollectorType.GetValueOrDefault(ea.Exchange);
-                            if (connectorType is null && _messageTypeResolver.Resolve(ea.BasicProperties.Type) is
+                            if (connectorType is null && _messageTypeResolver.Resolve(GetMessageTypeName(ea.BasicProperties)) is
                                     { } messageType)
                                 connectorType = typeof(IClientConnector<>).MakeGenericType(messageType);
 
@@ -317,7 +322,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                             var connector = ResolveConnector(connectorType);
                             if (connector is null)
                             {
-                                await AckUnroutableAsync(ackChannel, ea, ea.BasicProperties.Type);
+                                await AckUnroutableAsync(ackChannel, ea, GetMessageTypeName(ea.BasicProperties));
                                 return;
                             }
 
@@ -359,11 +364,11 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                         .CreateChannelAsync(cancellationToken: cancellationToken);
 
                     await declareChannel.QueueDeclareAsync(queue: queueName, durable: _rabbitMqConfiguration.Durable,
-                        exclusive: false,
+                        exclusive: exclusive,
                         autoDelete: autoDelete, cancellationToken: cancellationToken);
 
                     await declareChannel.QueueDeclareAsync(queue: deadLetterQueue,
-                        durable: _rabbitMqConfiguration.Durable, exclusive: false,
+                        durable: _rabbitMqConfiguration.Durable, exclusive: exclusive,
                         autoDelete: autoDelete, cancellationToken: cancellationToken);
 
                     foreach (var messageType in messageTypes)
@@ -386,7 +391,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
                         var retryQueue = queueName.RetryConsumerName(messageType);
                         await declareChannel.QueueDeclareAsync(retryQueue, durable: _rabbitMqConfiguration.Durable,
-                            exclusive: false,
+                            exclusive: exclusive,
                             autoDelete: autoDelete, arguments: new Dictionary<string, object>
                             {
                                 ["x-dead-letter-exchange"] = exchangeName,
@@ -465,6 +470,27 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
     // GetService, not GetRequiredService: a Type header naming a message type this process doesn't
     // consume must not throw inside the delivery handler (which would leave the delivery unacked).
+    // The x-message-type header has the full name. Type is no longer written (it is limited to 255 bytes); it is
+    // only read as a fallback for deliveries from publishers that predate the header, or from other stacks.
+    private static string GetMessageTypeName(IReadOnlyBasicProperties properties)
+    {
+        if (properties.Headers is { } headers &&
+            headers.TryGetValue(DistributedConfigurators.Headers.MessageTypeKey, out var value))
+        {
+            // A string in a header table is read back as bytes.
+            var name = value switch
+            {
+                string text => text,
+                byte[] bytes => Encoding.UTF8.GetString(bytes),
+                ReadOnlyMemory<byte> memory => Encoding.UTF8.GetString(memory.Span),
+                _ => null
+            };
+            if (name is { Length: > 0 }) return name;
+        }
+
+        return properties.Type;
+    }
+
     private AbstractRabbitMqConnector ResolveConnector(Type connectorType) =>
         connectorType is null ? null : serviceProvider.GetService(connectorType) as AbstractRabbitMqConnector;
 

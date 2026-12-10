@@ -28,6 +28,13 @@ public static class DistributedConfigurators
         public const string MessageRoutingKey = "x-message-routing-key";
         public const string ReplyToKey = "x-reply-to";
 
+        /// <summary>
+        /// The assembly-qualified name of the message type, as an AMQP header. Unlike the Type property, a header
+        /// is not limited to 255 bytes, so a closed generic type fits. RabbitMQ only: the other transports carry
+        /// the same name in their own "MessageType" header or attribute.
+        /// </summary>
+        public const string MessageTypeKey = "x-message-type";
+
         public const string ExceptionTypeKey = "x-exception-type";
         public const string ExceptionMessageKey = "x-exception-message";
         public const string ExceptionStackTraceKey = "x-exception-stacktrace";

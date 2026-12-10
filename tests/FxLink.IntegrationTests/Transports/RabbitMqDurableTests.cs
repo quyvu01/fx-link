@@ -6,6 +6,7 @@ using FxLink.Extensions;
 using FxLink.IntegrationTests.Fixtures;
 using FxLink.IntegrationTests.Support;
 using FxLink.RabbitMq.Extensions;
+using FxLink.Registries;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
@@ -14,8 +15,7 @@ namespace FxLink.IntegrationTests.Transports;
 
 // IRabbitMqConfigurator.Durable(bool): every test runs in its own throwaway vhost (created and
 // deleted through the management API), because RabbitMQ refuses to re-declare an existing queue or
-// exchange with a different durability — the queues the other tests in this project leave behind in
-// "/" are non-durable and would make a durable declare fail with PRECONDITION_FAILED.
+// exchange with a different durability.
 public class RabbitMqDurableTests
 {
     private const string ManagementUrl = "http://localhost:15672";
@@ -34,9 +34,19 @@ public class RabbitMqDurableTests
         services.AddLogging();
         services.AddFxLink(opts =>
         {
-            opts.AddConsumersFromAssemblies(typeof(EchoConsumer).Assembly);
-            opts.AddConsumerDefinitionsFromAssemblies(typeof(EchoConsumer).Assembly);
-            opts.AddMessageDefinitionsFromAssemblies(typeof(EchoConsumer).Assembly);
+            if (durable is false)
+            {
+                // Without durability only a temporary (auto-delete) endpoint is allowed.
+                opts.AddConsumer<EchoConsumer>();
+                opts.AddConsumerDefinition<TemporaryEchoDefinition>();
+            }
+            else
+            {
+                opts.AddConsumersFromAssemblies(typeof(EchoConsumer).Assembly);
+                opts.AddConsumerDefinitionsFromAssemblies(typeof(EchoConsumer).Assembly);
+                opts.AddMessageDefinitionsFromAssemblies(typeof(EchoConsumer).Assembly);
+            }
+
             opts.AddRabbitMq(c =>
             {
                 c.Host("localhost", vhost);
@@ -44,6 +54,12 @@ public class RabbitMqDurableTests
             });
         });
         return services.BuildServiceProvider();
+    }
+
+    private sealed class TemporaryEchoDefinition : ConsumerDefinition<EchoConsumer>
+    {
+        public override void Configure(IConsumerConfigurator<EchoConsumer> options) =>
+            options.ReceivedEndpoint("fxlink.temporary.echo", endpoint => endpoint.AutoDelete = true);
     }
 
     private static async Task<JsonElement[]> GetArrayAsync(HttpClient http, string path)
@@ -103,8 +119,11 @@ public class RabbitMqDurableTests
 
                 var queues = await GetArrayAsync(http, $"/api/queues/{escaped}");
                 // The per-instance reply queue is exclusive and always non-durable.
-                var topologyQueues = queues.Where(q => !q.GetProperty("exclusive").GetBoolean()).ToArray();
+                var topologyQueues = queues
+                    .Where(q => !q.GetProperty("name").GetString()!.StartsWith("amq.", StringComparison.Ordinal))
+                    .ToArray();
                 topologyQueues.ShouldNotBeEmpty();
+                topologyQueues.ShouldAllBe(q => q.GetProperty("exclusive").GetBoolean() != expectedDurable);
                 topologyQueues.ShouldAllBe(q => q.GetProperty("durable").GetBoolean() == expectedDurable);
 
                 var exchanges = await GetArrayAsync(http, $"/api/exchanges/{escaped}");
@@ -139,9 +158,9 @@ public class RabbitMqDurableTests
     public Task Topology_is_durable_when_Durable_true_is_configured() => RunAsync(durable: true, expectedDurable: true);
 
     [Fact]
-    public Task Topology_is_not_durable_by_default() => RunAsync(durable: null, expectedDurable: false);
+    public Task Topology_is_durable_by_default() => RunAsync(durable: null, expectedDurable: true);
 
     [Fact]
-    public Task Topology_is_not_durable_when_Durable_false_is_configured() =>
+    public Task A_temporary_endpoint_is_exclusive_and_not_durable_when_Durable_false_is_configured() =>
         RunAsync(durable: false, expectedDurable: false);
 }

@@ -46,7 +46,11 @@ internal class RabbitMqClientConnector<TMessage>(
         }
 
         var props = new BasicProperties
-            { CorrelationId = context.CorrelationId.ToString(), Type = typeof(TMessage).AssemblyQualifiedName };
+        {
+            CorrelationId = context.CorrelationId.ToString(),
+            Headers = new Dictionary<string, object>
+                { [DistributedConfigurators.Headers.MessageTypeKey] = typeof(TMessage).AssemblyQualifiedName }
+        };
         switch (context)
         {
             case IRequestContext requestContext:

@@ -46,7 +46,7 @@ public class RabbitMqMessageTypeResolutionTests
         context = new { messageId = Guid.NewGuid(), correlationId = Guid.NewGuid(), headers = new { } }
     });
 
-    private static async Task RunAsync(Func<Func<string, Guid, Task>, Task> body)
+    private static async Task RunAsync(Func<Func<BasicProperties, Guid, Task>, Task> body)
     {
         if (!await LocalBrokers.IsReachableAsync("localhost", 5672) ||
             !await LocalBrokers.IsReachableAsync("localhost", 15672))
@@ -89,9 +89,8 @@ public class RabbitMqMessageTypeResolutionTests
                 await using var connection = await factory.CreateConnectionAsync();
                 await using var channel = await connection.CreateChannelAsync();
 
-                await body(async (typeName, id) =>
+                await body(async (props, id) =>
                 {
-                    var props = new BasicProperties { Type = typeName };
                     await channel.BasicPublishAsync(string.Empty, queueName!, mandatory: true, props,
                         Encoding.UTF8.GetBytes(ProbeBody(id)));
                 });
@@ -123,7 +122,7 @@ public class RabbitMqMessageTypeResolutionTests
             var typeName = typeof(RequeueProbe).AssemblyQualifiedName!
                 .Replace(typeof(RequeueProbe).Assembly.GetName().Version!.ToString(), "9.8.7.6");
 
-            await send(typeName, id);
+            await send(new BasicProperties { Type = typeName }, id);
 
             await Polling.WaitUntilAsync(() => RequeueProbeConsumer.Received.Contains(id), TimeSpan.FromSeconds(20));
         });
@@ -133,11 +132,54 @@ public class RabbitMqMessageTypeResolutionTests
         RunAsync(async send =>
         {
             var dropped = Guid.NewGuid();
-            await send("System.Diagnostics.Process, System.Diagnostics.Process", dropped);
+            await send(new BasicProperties { Type = "System.Diagnostics.Process, System.Diagnostics.Process" }, dropped);
 
             // The unknown delivery is acked and dropped; a valid one sent after it still gets through.
             var delivered = Guid.NewGuid();
-            await send(typeof(RequeueProbe).AssemblyQualifiedName, delivered);
+            await send(new BasicProperties { Type = typeof(RequeueProbe).AssemblyQualifiedName }, delivered);
+
+            await Polling.WaitUntilAsync(() => RequeueProbeConsumer.Received.Contains(delivered),
+                TimeSpan.FromSeconds(20));
+            RequeueProbeConsumer.Received.ShouldNotContain(dropped);
+        });
+
+    private static BasicProperties WithHeader(string typeName, string typeProperty = null) => new()
+    {
+        Type = typeProperty,
+        Headers = new Dictionary<string, object> { ["x-message-type"] = typeName }
+    };
+
+    [Fact]
+    public Task The_type_is_read_from_the_x_message_type_header_when_there_is_no_Type_property() =>
+        RunAsync(async send =>
+        {
+            var id = Guid.NewGuid();
+            await send(WithHeader(typeof(RequeueProbe).AssemblyQualifiedName!), id);
+
+            await Polling.WaitUntilAsync(() => RequeueProbeConsumer.Received.Contains(id), TimeSpan.FromSeconds(20));
+        });
+
+    [Fact]
+    public Task The_header_wins_over_the_Type_property() =>
+        RunAsync(async send =>
+        {
+            var id = Guid.NewGuid();
+            await send(WithHeader(typeof(RequeueProbe).AssemblyQualifiedName!, typeProperty: "Some.Other.Type, Other"),
+                id);
+
+            await Polling.WaitUntilAsync(() => RequeueProbeConsumer.Received.Contains(id), TimeSpan.FromSeconds(20));
+        });
+
+    [Fact]
+    public Task An_unknown_name_in_the_header_is_dropped_even_if_the_Type_property_is_valid() =>
+        RunAsync(async send =>
+        {
+            var dropped = Guid.NewGuid();
+            await send(WithHeader("System.Diagnostics.Process, System.Diagnostics.Process",
+                typeof(RequeueProbe).AssemblyQualifiedName), dropped);
+
+            var delivered = Guid.NewGuid();
+            await send(WithHeader(typeof(RequeueProbe).AssemblyQualifiedName!), delivered);
 
             await Polling.WaitUntilAsync(() => RequeueProbeConsumer.Received.Contains(delivered),
                 TimeSpan.FromSeconds(20));
