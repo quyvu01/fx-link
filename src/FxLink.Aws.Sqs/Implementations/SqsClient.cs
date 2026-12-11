@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Amazon.SimpleNotificationService.Model;
 using Amazon.SQS;
@@ -33,7 +34,12 @@ internal sealed class SqsClient(
     // Populated by StartAsync, read by PublishAsync/the poll loop below — one SNS topic per
     // message type is the fan-out point (mirrors RabbitMq's fanout exchange), one SQS queue per
     // consumer type is what each poll loop reads from.
-    private readonly Dictionary<Type, string> _topicArnsByMessageType = new();
+    private readonly ConcurrentDictionary<Type, string> _topicArnsByMessageType = new();
+
+    // This instance's own queues (see IInstanceConsumer) and their subscriptions, removed in StopAsync:
+    // SQS has nothing that deletes a queue by itself, nor the subscriptions pointing at a deleted queue.
+    private readonly ConcurrentDictionary<string, bool> _instanceQueueUrls = new();
+    private readonly ConcurrentDictionary<string, bool> _instanceSubscriptionArns = new();
 
     // Every queue subscribed to a given message type's topic — the fan-out set a delayed publish
     // (see SqsDelayMessageProvider) has to reconstruct by hand, since it can't go through SNS.
@@ -93,6 +99,8 @@ internal sealed class SqsClient(
                 var queue = await sqsConnection.Sqs.CreateQueueAsync(
                     new CreateQueueRequest { QueueName = queueName }, cancellationToken);
                 var queueUrl = queue.QueueUrl;
+                var perInstance = typeof(IInstanceConsumer).IsAssignableFrom(consumerType);
+                if (perInstance) _instanceQueueUrls.TryAdd(queueUrl, true);
 
                 var queueArn = await GetQueueArnAsync(queueUrl, cancellationToken);
                 var messageTypes = group.ToArray();
@@ -107,9 +115,13 @@ internal sealed class SqsClient(
 
                 await AllowTopicsToPublishToQueueAsync(queueUrl, queueArn, topicArns, cancellationToken);
                 foreach (var topicArn in topicArns)
-                    await SubscribeQueueToTopicAsync(topicArn, queueArn, cancellationToken);
+                {
+                    var subscriptionArn = await SubscribeQueueToTopicAsync(topicArn, queueArn, cancellationToken);
+                    if (perInstance) _instanceSubscriptionArns.TryAdd(subscriptionArn, true);
+                }
 
-                await ConfigureDeadLetterQueueAsync(queueName, queueUrl, cancellationToken);
+                var deadLetterQueueUrl = await ConfigureDeadLetterQueueAsync(queueName, queueUrl, cancellationToken);
+                if (perInstance) _instanceQueueUrls.TryAdd(deadLetterQueueUrl, true);
 
                 loops.Add(PollLoopAsync(queueUrl, consumerType, messageTypes, loopsCts.Token));
             }
@@ -153,7 +165,9 @@ internal sealed class SqsClient(
         var messageDefinition = serviceProvider.GetService(typeof(IMessageDefinition<>)
             .MakeGenericType(messageType)) as IMessageDefinition;
         var customName = messageDefinition?.MessageConfigurator.GetName();
-        return customName is { Length: > 0 } ? SqsNamingExtensions.Sanitize(customName) : messageType.GetTopicName();
+        return customName is { Length: > 0 }
+            ? SqsNamingExtensions.SanitizeTopic(customName)
+            : messageType.GetTopicName();
     }
 
     // A consumer can override its SQS queue name via IConsumerConfigurator<TConsumer>.ReceivedEndpoint(...)
@@ -165,7 +179,13 @@ internal sealed class SqsClient(
                 .GetRequiredService(typeof(IConsumerConfiguratorResolver<>).MakeGenericType(consumerType)) as
             IConsumerConfiguratorResolver;
         var customName = consumerConfiguration!.Resolve<ISqsReceiveEndpointDefinition>()?.ReceiveEndpoint;
-        return customName is { Length: > 0 } ? SqsNamingExtensions.Sanitize(customName) : consumerType.GetQueueName();
+        var queueName = customName is { Length: > 0 }
+            ? SqsNamingExtensions.SanitizeQueue(customName)
+            : consumerType.GetQueueName();
+        if (!typeof(IInstanceConsumer).IsAssignableFrom(consumerType)) return queueName;
+
+        var instanceId = serviceProvider.GetRequiredService<ServiceInstanceIdentity>().Id;
+        return SqsNamingExtensions.SanitizeQueue($"{queueName}-{instanceId:N}");
     }
 
     private async Task<string> GetQueueArnAsync(string queueUrl, CancellationToken token)
@@ -205,7 +225,7 @@ internal sealed class SqsClient(
             token);
     }
 
-    private async Task SubscribeQueueToTopicAsync(string topicArn, string queueArn, CancellationToken token)
+    private async Task<string> SubscribeQueueToTopicAsync(string topicArn, string queueArn, CancellationToken token)
     {
         // Idempotent: SNS returns the existing SubscriptionArn if this (topic, protocol, endpoint)
         // combination already exists, so it's safe to call on every StartAsync.
@@ -221,6 +241,8 @@ internal sealed class SqsClient(
         // would have to unwrap an extra JSON layer that doesn't exist on the RabbitMq transport.
         await sqsConnection.Sns.SetSubscriptionAttributesAsync(subscribeResponse.SubscriptionArn,
             "RawMessageDelivery", "true", token);
+
+        return subscribeResponse.SubscriptionArn;
     }
 
     // Creates a per-queue dead-letter queue and points the main queue's RedrivePolicy at it —
@@ -228,7 +250,7 @@ internal sealed class SqsClient(
     // broker-level safety net (see ISqsConfigurator.MaxReceiveCount's doc comment); it does NOT
     // need an SNS-style access policy, since SQS moves messages queue-to-queue internally rather
     // than through a publish.
-    private async Task ConfigureDeadLetterQueueAsync(string queueName, string queueUrl, CancellationToken token)
+    private async Task<string> ConfigureDeadLetterQueueAsync(string queueName, string queueUrl, CancellationToken token)
     {
         var deadLetterQueueName = queueName.DeadLetterQueueName();
         var deadLetterQueue = await sqsConnection.Sqs.CreateQueueAsync(
@@ -245,6 +267,8 @@ internal sealed class SqsClient(
             new Dictionary<string, string>
                 { [QueueAttributeName.RedrivePolicy] = JsonSerializer.Serialize(redrivePolicy) },
             token);
+
+        return deadLetterQueue.QueueUrl;
     }
 
     // SQS has no push-based consume like AMQP's BasicConsumeAsync — this long-polls the queue
@@ -443,12 +467,13 @@ internal sealed class SqsClient(
         }
     }
 
-    public string GetTopicArn(Type messageType)
+    // As MassTransit does: a publisher creates the topic, so publishing a message nobody consumes is not an
+    // error. CreateTopic returns the existing topic when there is one.
+    public async ValueTask<string> GetOrCreateTopicArnAsync(Type messageType, CancellationToken token = default)
     {
         if (_topicArnsByMessageType.TryGetValue(messageType, out var topicArn)) return topicArn;
-        throw new InvalidOperationException(
-            $"No SNS topic registered for message type {messageType.FullName}. StartAsync must run " +
-            "(and the message type must be registered on this transport) before it can be published.");
+        var topic = await sqsConnection.Sns.CreateTopicAsync(ResolveTopicName(messageType), token);
+        return _topicArnsByMessageType.GetOrAdd(messageType, topic.TopicArn);
     }
 
     public IReadOnlyList<string> GetQueueUrlsForMessageType(Type messageType) =>
@@ -478,19 +503,33 @@ internal sealed class SqsClient(
 
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        // The regular per-consumer queues are stable, well-known names meant to outlive this
-        // instance (other instances of the same consumer type still read from them) — only the
-        // reply queue is unique to this instance and has no reason to persist after it exits.
-        if (_replyQueueUrl is null) return;
+        // The regular per-consumer queues are stable, well-known names meant to outlive this instance (other
+        // instances of the same consumer type still read from them). What is unique to this instance goes:
+        // the reply queue, and the queues of its instance consumers with their subscriptions.
+        // CancellationToken.None deliberately — a shutdown-cancelled token must not abort the deletes, or
+        // they leak in the AWS account for good.
+        foreach (var subscriptionArn in _instanceSubscriptionArns.Keys)
+            await DeleteQuietlyAsync(
+                () => sqsConnection.Sns.UnsubscribeAsync(subscriptionArn, CancellationToken.None), subscriptionArn);
+
+        var queueUrls = _instanceQueueUrls.Keys.Concat(_replyQueueUrl is null ? [] : [_replyQueueUrl]).ToArray();
+        foreach (var queueUrl in queueUrls)
+            await DeleteQuietlyAsync(
+                () => sqsConnection.Sqs.DeleteQueueAsync(queueUrl, CancellationToken.None), queueUrl);
+
+        _instanceSubscriptionArns.Clear();
+        _instanceQueueUrls.Clear();
+    }
+
+    private async Task DeleteQuietlyAsync(Func<Task> delete, string resource)
+    {
         try
         {
-            // CancellationToken.None deliberately — a shutdown-cancelled token must not abort the
-            // delete itself, or the queue leaks in the AWS account for good.
-            await sqsConnection.Sqs.DeleteQueueAsync(_replyQueueUrl, CancellationToken.None);
+            await delete();
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to delete reply queue {QueueUrl} on shutdown", _replyQueueUrl);
+            _logger.LogWarning(ex, "Failed to delete {Resource} on shutdown", resource);
         }
     }
 }

@@ -5,10 +5,8 @@ namespace FxLink.Aws.Sqs.Abstractions;
 // contract, not the IMessageBrokerConnector implementation itself.
 internal interface ISqsClient
 {
-    // Throws if messageType has no topic — StartAsync creates one for every message type in
-    // IMessageKeys.GetMessageKeys(), so this only fires if a message is published before
-    // StartAsync has run, or for a type that was never registered for this transport.
-    string GetTopicArn(Type messageType);
+    // The SNS topic of a message type, created on first use (StartAsync creates those that are consumed).
+    ValueTask<string> GetOrCreateTopicArnAsync(Type messageType, CancellationToken token = default);
 
     // replyToQueueUrl is set for the request leg of a request/response call — carried as a wire
     // attribute so the responding side knows where to send its reply back to (see
@@ -19,7 +17,7 @@ internal interface ISqsClient
     // SNS PublishRequest has no per-message delay — only SQS's own SendMessageRequest.DelaySeconds
     // does. A delayed publish has to bypass the topic and go directly to every queue that would
     // otherwise have received it via that topic's subscription — this is what a delay provider
-    // needs to reconstruct that fan-out by hand. Same registration-required caveat as GetTopicArn.
+    // needs to reconstruct that fan-out by hand. Only knows the queues this process declared.
     IReadOnlyList<string> GetQueueUrlsForMessageType(Type messageType);
 
     // The per-instance reply queue a request should set as its "ReplyTo" wire attribute — mirrors

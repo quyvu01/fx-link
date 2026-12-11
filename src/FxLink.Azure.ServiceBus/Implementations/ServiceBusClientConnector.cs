@@ -74,6 +74,7 @@ internal sealed class ServiceBusClientConnector<TMessage>(
         }
 
         var topic = client.GetTopicName(typeof(TMessage));
+        await client.EnsureTopicAsync(topic, token);
 
         // Retry: back onto the topic after the backoff, targeted at the subscription that failed so no other
         // consumer of the message sees it again. A fresh MessageId — the original's would be dropped as a duplicate

@@ -1,4 +1,6 @@
+using Azure.Messaging.ServiceBus;
 using Azure.Messaging.ServiceBus.Administration;
+using FxLink.Abstractions;
 using FxLink.Azure.ServiceBus.Abstractions;
 using FxLink.Azure.ServiceBus.Constants;
 using FxLink.Azure.ServiceBus.Registries;
@@ -22,14 +24,29 @@ internal sealed class ServiceBusProvisioner(
                 await Admin.CreateTopicAsync(new CreateTopicOptions(topic.Name), token);
 
             foreach (var subscription in topic.Subscriptions)
-                await ProvisionSubscriptionAsync(topic.Name, subscription.Name, token);
+                await ProvisionSubscriptionAsync(topic.Name, subscription, token);
         }
 
         await ProvisionReplyQueueAsync(topology.ReplyQueueName, token);
     }
 
-    private async Task ProvisionSubscriptionAsync(string topic, string subscription, CancellationToken token)
+    // For a type this process only publishes: as MassTransit does, the publisher makes sure the topic is there.
+    public async Task EnsureTopicAsync(string topic, CancellationToken token)
     {
+        if (await Admin.TopicExistsAsync(topic, token)) return;
+        try
+        {
+            await Admin.CreateTopicAsync(new CreateTopicOptions(topic), token);
+        }
+        catch (ServiceBusException ex) when (ex.Reason == ServiceBusFailureReason.MessagingEntityAlreadyExists)
+        {
+            // Another instance created it in the meantime.
+        }
+    }
+
+    private async Task ProvisionSubscriptionAsync(string topic, SubscriptionModel model, CancellationToken token)
+    {
+        var subscription = model.Name;
         var expression = ServiceBusTopology.TargetRule(subscription);
 
         if (!await Admin.SubscriptionExistsAsync(topic, subscription, token))
@@ -41,6 +58,7 @@ internal sealed class ServiceBusProvisioner(
                 LockDuration = configuration.LockDuration,
                 DeadLetteringOnMessageExpiration = true
             };
+            if (model.PerInstance) options.AutoDeleteOnIdle = IInstanceConsumer.EndpointIdleTimeout;
             await Admin.CreateSubscriptionAsync(options,
                 new CreateRuleOptions(ServiceBusConstants.TargetRuleName, new SqlRuleFilter(expression)), token);
             return;

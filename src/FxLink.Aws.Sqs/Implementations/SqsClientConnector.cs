@@ -81,7 +81,7 @@ internal sealed class SqsClientConnector<TMessage>(
         // The request leg: published normally through the topic (a request is still a "message
         // type" any registered consumer type can receive, same as a plain publish), just also
         // carrying where to send the reply back to.
-        var topicArn = client.GetTopicArn(typeof(TMessage));
+        var topicArn = await client.GetOrCreateTopicArnAsync(typeof(TMessage), token);
         var replyToQueueUrl = context is IRequestContext ? client.ReplyQueueUrl : null;
         await client.PublishAsync(topicArn, serializedMessage, messageTypeName, replyToQueueUrl, token);
     }

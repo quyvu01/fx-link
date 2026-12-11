@@ -25,7 +25,7 @@ internal sealed class ServiceBusTopologyExporter(
 
     public string ToEmulatorConfigJson(string namespaceName = "sbemulatorns")
     {
-        var topology = builder.Build();
+        var topology = builder.Build(perInstance: false);
         var lockDuration = ServiceBusTopology.ToIso(configuration.LockDuration);
 
         var topics = topology.Topics.Select(topic => new

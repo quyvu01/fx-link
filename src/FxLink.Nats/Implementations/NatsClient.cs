@@ -36,6 +36,9 @@ internal sealed class NatsClient(
 
     private readonly ReadySignal _ready = new();
 
+    // This instance's own consumers (see IInstanceConsumer), removed in StopAsync.
+    private readonly ConcurrentDictionary<string, bool> _instanceConsumers = new();
+
     // subject -> the message type published on it. Consumed messages are resolved by the subject they
     // were delivered on first — it's fixed by the topology, not by whoever published — and only fall
     // back to the (untrusted) MessageType header through the MessageTypeResolver allow-list.
@@ -87,7 +90,17 @@ internal sealed class NatsClient(
                 var consumerName = ResolveConsumerName(consumerType);
                 var messageTypes = group.ToArray();
 
-                if (natsConfiguration.AutoProvision)
+                if (natsConfiguration.AutoProvision && typeof(IInstanceConsumer).IsAssignableFrom(consumerType))
+                {
+                    // A consumer per instance, so each one gets its own copy of the messages. No dead-letter
+                    // consumer: nobody would read it once the instance is gone.
+                    var instanceId = serviceProvider.GetRequiredService<ServiceInstanceIdentity>().Id;
+                    consumerName = $"{consumerName}-{instanceId:N}";
+                    await ProvisionConsumerAsync(consumerName, messageTypes.Select(GetSubject).ToArray(),
+                        cancellationToken, IInstanceConsumer.EndpointIdleTimeout);
+                    _instanceConsumers.TryAdd(consumerName, true);
+                }
+                else if (natsConfiguration.AutoProvision)
                 {
                     await ProvisionConsumerAsync(consumerName,
                         messageTypes.Select(GetSubject).ToArray(), cancellationToken);
@@ -102,8 +115,9 @@ internal sealed class NatsClient(
                         cancellationToken);
                 }
 
-                loops.Add(RunLoopAsync($"consumer {consumerName}",
-                    ct => ConsumeAsync(consumerName, consumerType, ct), fault, loopsCts.Token));
+                var name = consumerName;
+                loops.Add(RunLoopAsync($"consumer {name}",
+                    ct => ConsumeAsync(name, consumerType, ct), fault, loopsCts.Token));
             }
 
             loops.Add(RunLoopAsync("reply subscription", ReplyAsync, fault, loopsCts.Token));
@@ -301,7 +315,8 @@ internal sealed class NatsClient(
                 $"Failed to provision NATS stream '{stream}': {Description} (code {ErrorCode}).");
     }
 
-    private async Task ProvisionConsumerAsync(string consumerName, string[] filterSubjects, CancellationToken token) =>
+    private async Task ProvisionConsumerAsync(string consumerName, string[] filterSubjects, CancellationToken token,
+        TimeSpan inactiveThreshold = default) =>
         await natsConnection.JetStream.CreateOrUpdateConsumerAsync(natsConfiguration.StreamName,
             new ConsumerConfig(consumerName)
             {
@@ -312,7 +327,9 @@ internal sealed class NatsClient(
                 DeliverPolicy = ConsumerConfigDeliverPolicy.New,
                 MaxDeliver = natsConfiguration.MaxDeliver,
                 AckWait = natsConfiguration.AckWait,
-                MaxAckPending = natsConfiguration.MaxAckPending
+                MaxAckPending = natsConfiguration.MaxAckPending,
+                // Zero keeps the consumer; otherwise the server removes it after that long without a reader.
+                InactiveThreshold = inactiveThreshold
             }, token);
 
     // Pull-based like SQS, but the client library does the polling: ConsumeAsync keeps a batch of
@@ -487,11 +504,24 @@ internal sealed class NatsClient(
             headers: new NatsHeaders { [MessageTypeHeader] = messageTypeName },
             serializer: NatsUtf8PrimitivesSerializer<string>.Default, cancellationToken: token);
 
-    public Task StopAsync(CancellationToken cancellationToken = default)
+    public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        // Nothing to tear down: the connection is owned (and disposed) by INatsConnectionProvider,
-        // the loops end with the token StartAsync was given, and the durable consumers are meant to
-        // outlive this instance — other instances of the same consumer type keep reading through them.
-        return Task.CompletedTask;
+        // The connection is owned (and disposed) by INatsConnectionProvider, the loops end with the token
+        // StartAsync was given, and the shared durable consumers are meant to outlive this instance. Only
+        // this instance's own consumers go; if that fails, the server removes them once idle.
+        foreach (var consumerName in _instanceConsumers.Keys)
+        {
+            try
+            {
+                await natsConnection.JetStream.DeleteConsumerAsync(natsConfiguration.StreamName, consumerName,
+                    CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Failed to delete NATS consumer {Consumer} on shutdown", consumerName);
+            }
+        }
+
+        _instanceConsumers.Clear();
     }
 }

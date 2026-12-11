@@ -29,6 +29,7 @@ internal sealed class ServiceBusTransportClient(
     private readonly ConcurrentDictionary<string, ServiceBusSender> _senders = new();
     private readonly ConcurrentDictionary<Type, string> _topicNamesByMessageType = new();
     private readonly ReadySignal _ready = new();
+    private readonly ConcurrentDictionary<string, bool> _knownTopics = new();
 
     private int _fatalErrors;
 
@@ -290,6 +291,13 @@ internal sealed class ServiceBusTransportClient(
             }
         };
         await GetSender(replyQueue).SendMessageAsync(message, token);
+    }
+
+    public async ValueTask EnsureTopicAsync(string topic, CancellationToken token = default)
+    {
+        if (!configuration.AutoProvision || _knownTopics.ContainsKey(topic)) return;
+        await provisioner.EnsureTopicAsync(topic, token);
+        _knownTopics.TryAdd(topic, true);
     }
 
     private ServiceBusSender GetSender(string entity) =>

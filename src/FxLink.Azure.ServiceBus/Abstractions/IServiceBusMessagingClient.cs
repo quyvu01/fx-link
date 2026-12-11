@@ -6,6 +6,9 @@ internal interface IServiceBusMessagingClient
     // Deterministic from the message type, so this works for a type this process only publishes.
     string GetTopicName(Type messageType);
 
+    // Creates the topic on first use when AutoProvision is on, so publishing what nobody consumes works.
+    ValueTask EnsureTopicAsync(string topic, CancellationToken token = default);
+
     Task PublishAsync(string topic, string messageBody, string messageTypeName, OutgoingOptions options = default,
         CancellationToken token = default);
 
