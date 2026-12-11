@@ -20,7 +20,7 @@ internal sealed class OutboxPublisherPipelineBehavior<TMessage>(IOutboxStoreReso
             return;
         }
 
-        var serializeOptions = DistributedConfigurators.JsonSerializerOptions;
+        var serializeOptions = MessagingConstants.JsonSerializerOptions;
         var outboxMessage = new OutboxMessage
         {
             PartitionKey = context.CorrelationId,

@@ -7,7 +7,7 @@ using FxLink.Registries.Implementations;
 using FxLink.Wrappers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using static FxLink.Configurators.DistributedConfigurators;
+using static FxLink.Configurators.MessagingConstants;
 
 namespace FxLink.InternalPipelineBehaviors;
 

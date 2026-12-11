@@ -1,10 +1,11 @@
+using FxLink.Implementations.JobService.Messages;
+using FxLink.JobService;
 using System.Text.Json;
 using FxLink.Abstractions;
 using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Extensions;
 using FxLink.Faults;
-using FxLink.Implementations.JobService.JobStateMachines.Events;
 
 namespace FxLink.Implementations.JobService;
 
@@ -41,5 +42,5 @@ internal sealed class FinalizeJobConsumer<TJob> : IConsumer<ICompleteJob>, ICons
     }
 
     private static TJob Deserialize(string properties) =>
-        JsonSerializer.Deserialize<TJob>(properties, DistributedConfigurators.JsonSerializerOptions);
+        JsonSerializer.Deserialize<TJob>(properties, MessagingConstants.JsonSerializerOptions);
 }

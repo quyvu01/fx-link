@@ -209,7 +209,7 @@ opts.ConfigureSupervisor(s =>
 | Delayed publish | delayed-message-exchange plugin | `DelaySeconds`, up to 15 minutes | scheduled messages, no upper limit | server-side message scheduling (NATS ≥ 2.12) |
 
 All transports honor custom message names (`MessageDefinition`), custom consumer endpoint names
-(`options.ReceivedEndpoint("...")` in a consumer definition) and the same consumer pipeline.
+(`options.ReceiveEndpoint("...")` in a consumer definition) and the same consumer pipeline.
 
 ### RabbitMQ
 
@@ -397,7 +397,7 @@ opts.AddStateMachines(machines =>
 
 The DSL also covers conditionals (`If`/`IfElse`), schedules (`Schedule`/`Unschedule`), request steps with
 completed/failed/timeout events, activities, and per-event handling of missing instances. The full surface
-is exercised in [`tests/StateMachine`](tests/StateMachine).
+is exercised in [`samples/StateMachine`](samples/StateMachine).
 
 ## Routing slips
 
@@ -427,20 +427,20 @@ await executor.RunAsync(cfg => cfg
     .SetVariable("customerId", 123), token);
 ```
 
-A working five-step order saga lives in [`tests/Order/TestRoutingSlip`](tests/Order/TestRoutingSlip).
+A working five-step order saga lives in [`samples/Order/TestRoutingSlip`](samples/Order/TestRoutingSlip).
 
 ## Building and testing
 
 ```bash
 dotnet build FxLink.slnx
 dotnet test tests/FxLink.Tests/FxLink.Tests.csproj
-dotnet test tests/FxLink.Messaging.EntityFrameworkCore.Tests/FxLink.Messaging.EntityFrameworkCore.Tests.csproj
+dotnet test tests/FxLink.EntityFramework.Tests/FxLink.EntityFramework.Tests.csproj
 dotnet test tests/FxLink.Nats.Tests/FxLink.Nats.Tests.csproj
 ```
 
 `global.json` pins the .NET 10 SDK; the libraries multi-target .NET 8, 9 and 10. The transport tests that
-need a live broker are not part of the automated suites — the sample apps under `tests/` (`Order`,
-`Payment`, `StateMachine`) are runnable end-to-end demos.
+need a live broker are not part of the automated suites — the sample apps under `samples/` (`Order`,
+`Payment`, `StateMachine`, `JobConsumerTest`) are runnable end-to-end demos.
 
 ## Contributing
 

@@ -1,7 +1,7 @@
+using FxLink.Implementations.JobService.Messages;
+using FxLink.StateMachines;
 using FxLink.Abstractions.StateMachine;
 using FxLink.Contexts;
-using FxLink.Implementations.JobService.JobStateMachines.Events;
-using FxLink.Implementations.StateMachines;
 using FxLink.Registries;
 
 namespace FxLink.Implementations.JobService.JobStateMachines;

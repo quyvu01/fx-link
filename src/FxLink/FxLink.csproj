@@ -27,9 +27,6 @@
         <InternalsVisibleTo Include="FxLink.Azure.ServiceBus"/>
         <InternalsVisibleTo Include="FxLink.EntityFramework"/>
         <InternalsVisibleTo Include="FxLink.Tests"/>
-        <!-- FxLink.StateMachine and FxLink.RoutingSlip no longer exist as separate assemblies —
-             their code now lives directly in this project (src/FxLink/StateMachine,
-             src/FxLink/RoutingSlip), so internals are already visible without a grant. -->
     </ItemGroup>
 
     <ItemGroup>

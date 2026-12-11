@@ -13,7 +13,7 @@ internal class WireResultDispatcher<TResponse>(IInMemoryResponseSetter inMemoryR
     public void SetResult(string json, CancellationToken token = default)
     {
         var envelope = JsonSerializer.Deserialize<ConsumerContextEnvelope<Result<TResponse>>>(json,
-            DistributedConfigurators.JsonSerializerOptions);
+            MessagingConstants.JsonSerializerOptions);
         if (envelope?.Context.RequesterId is not { } requesterId) return;
         inMemoryResponseSetter.TrySetResult(requesterId, new MessageData<Result<TResponse>>(envelope.Message,
             new ResponseContext(envelope.Context.Headers, envelope.Context.CorrelationId, requesterId), token));

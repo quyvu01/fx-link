@@ -49,7 +49,7 @@ internal sealed class ServiceBusTopologyBuilder(
             : messageType.GetTopicName();
     }
 
-    // A consumer can override its subscription name via IConsumerConfigurator<TConsumer>.ReceivedEndpoint(...).
+    // A consumer can override its subscription name via IConsumerConfigurator<TConsumer>.ReceiveEndpoint(...).
     public string ResolveSubscriptionName(Type consumerType)
     {
         var consumerConfiguration = serviceProvider

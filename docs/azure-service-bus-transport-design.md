@@ -26,7 +26,7 @@ tests so far.
 - Auth: connection string, or fully-qualified namespace + `DefaultAzureCredential` (Entra ID) as the primary path.
 - Throughput knobs (concurrency, prefetch) are configurable; no premature tuning.
 - `AutoProvision` on by default, switchable off — many organisations grant Send/Listen but not Manage.
-- Naming, layout, custom naming (`MessageDefinition`, `ReceivedEndpoint`) and DI follow the existing transports.
+- Naming, layout, custom naming (`MessageDefinition`, `ReceiveEndpoint`) and DI follow the existing transports.
 
 ## Design
 
@@ -35,7 +35,7 @@ tests so far.
 - Topic per message type, named `namespace.typename` (sanitised to Service Bus rules), or the custom name from
   `IMessageDefinition`. **No topic prefix** — unlike NATS there is no shared subject space to delimit, and RabbitMQ/SQS
   have none either.
-- Subscription per consumer type, named from the consumer type or `ReceivedEndpoint(...)`. Subscription names are
+- Subscription per consumer type, named from the consumer type or `ReceiveEndpoint(...)`. Subscription names are
   limited to 50 characters: longer names are truncated and suffixed with a stable hash of the full name.
 - Each subscription has **exactly one rule**, replacing the default match-all rule:
   `[x-target] IS NULL OR [x-target] = '<subscription>'`. Ordinary messages carry no `x-target` and fan out to every
@@ -90,7 +90,7 @@ restarts it and re-provisions the topology — the same approach as NATS.
 - Topology: `AutoProvision` (default true), `ReplyQueueName` (default `fxlink-replies`).
 - Operations: `MaxDeliveryCount` (5), `LockDuration`, `MaxConcurrentCalls`, `PrefetchCount`,
   `MaxAutoLockRenewalDuration`.
-- Custom names: `MessageDefinition.Name(...)` for topics, `ReceivedEndpoint(...)` for subscriptions.
+- Custom names: `MessageDefinition.Name(...)` for topics, `ReceiveEndpoint(...)` for subscriptions.
 
 ### Testing
 

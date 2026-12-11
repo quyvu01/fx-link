@@ -7,7 +7,7 @@ using FxLink.Contexts;
 using FxLink.Exceptions;
 using FxLink.Extensions;
 using FxLink.Faults;
-using FxLink.Implementations.StateMachines.Delegates;
+using FxLink.StateMachines.Delegates;
 using FxLink.Registries;
 using FxLink.Registries.Implementations;
 using FxLink.Serialization;
@@ -222,8 +222,8 @@ internal sealed class EventOperator<TInstance, TMessage>(IEvent<TMessage> @event
             var setter = scheduleConfigurator.TokenIdProvider.GetSetter();
             setter.Invoke(context.Instance, tokenId);
             var headers = new HeaderBag(context.Headers)
-                .With(DistributedConfigurators.Headers.DeliveryKindKey, DistributedConfigurators.DeliveryKinds.Delay)
-                .With(DistributedConfigurators.Headers.MessageRoutingKey, schedule.Name);
+                .With(MessagingConstants.Headers.DeliveryKindKey, MessagingConstants.DeliveryKinds.Delay)
+                .With(MessagingConstants.Headers.MessageRoutingKey, schedule.Name);
             var publisherContext = new PublishContext(headers, context.CorrelationId)
             {
                 DelayTime = delay,
@@ -294,16 +294,16 @@ internal sealed class EventOperator<TInstance, TMessage>(IEvent<TMessage> @event
             var stateMachineRequester = serviceProvider.GetRequiredService<IStateMachineRequester<TRequest>>();
 
             var requestHeaders = new HeaderBag(context.Headers)
-                .With(DistributedConfigurators.Headers.RequestSemanticsKey,
-                    DistributedConfigurators.RequestSemantics.RequestAsPublisher)
-                .With(DistributedConfigurators.Headers.MessageRoutingKey, request.Name);
+                .With(MessagingConstants.Headers.RequestSemanticsKey,
+                    MessagingConstants.RequestSemantics.RequestAsPublisher)
+                .With(MessagingConstants.Headers.MessageRoutingKey, request.Name);
             var requestContext = new RequestContext(requestHeaders, context.CorrelationId)
                 { TimeToLive = ttl, Timeout = timeout };
             await stateMachineRequester.RequestAsync<TResponse>(message, requestContext, async (sp, response) =>
             {
                 var server = sp.GetRequiredService<IConsumerConnector<TResponse>>();
                 var headers = new HeaderBag(context.Headers)
-                    .With(DistributedConfigurators.Headers.MessageRoutingKey, request.Name);
+                    .With(MessagingConstants.Headers.MessageRoutingKey, request.Name);
                 var consumerContext = new ConsumeContext<TResponse>(response,
                     headers, context.CorrelationId, requestContext.RequesterId);
                 await server.ConsumeAsync(consumerContext, consumerType, ct);
@@ -312,7 +312,7 @@ internal sealed class EventOperator<TInstance, TMessage>(IEvent<TMessage> @event
                 var server = sp.GetRequiredService<IConsumerConnector<Fault<TRequest>>>();
                 var faultResponse = new Fault<TRequest>(rq).FromException(ex);
                 var headers = new HeaderBag(context.Headers)
-                    .With(DistributedConfigurators.Headers.MessageRoutingKey, request.Name);
+                    .With(MessagingConstants.Headers.MessageRoutingKey, request.Name);
                 var ctx = new ConsumeContext<Fault<TRequest>>(faultResponse, headers,
                     context.CorrelationId, requestContext.RequesterId);
                 await server.ConsumeAsync(ctx, consumerType, ct);
@@ -322,7 +322,7 @@ internal sealed class EventOperator<TInstance, TMessage>(IEvent<TMessage> @event
                 var timeoutResponse = new RequestTimeoutExpired<TRequest>(rq, context.CorrelationId,
                     DateTime.UtcNow.Add(timeout), context.RequesterId);
                 var headers = new HeaderBag(context.Headers)
-                    .With(DistributedConfigurators.Headers.MessageRoutingKey, request.Name);
+                    .With(MessagingConstants.Headers.MessageRoutingKey, request.Name);
                 var ctx = new ConsumeContext<RequestTimeoutExpired<TRequest>>(timeoutResponse,
                     headers, context.CorrelationId, requestContext.RequesterId);
                 await server.ConsumeAsync(ctx, consumerType, ct);
@@ -335,7 +335,7 @@ internal sealed class EventOperator<TInstance, TMessage>(IEvent<TMessage> @event
         where TRequest : class where TResponse : class =>
         RequestAsync(request, ConvertMessageAsyncFactory<TRequest>(messageFactoryAsync));
 
-    public IEventOperator<TInstance, TMessage> Activity(StateMchineOperatorActivity<TInstance, TMessage> activity)
+    public IEventOperator<TInstance, TMessage> Activity(StateMachineOperatorActivity<TInstance, TMessage> activity)
     {
         ArgumentNullException.ThrowIfNull(activity);
         return ThenAsync(ActionAsync);

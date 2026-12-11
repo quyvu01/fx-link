@@ -41,12 +41,12 @@ public static class ConsumerDispatchExtensions
             ((ConsumerDispatchDefinition)currentConfigurator)?.SetConcurrentMessageLimit(limitCount);
         }
 
-        public void ReceivedEndpoint(string endpoint, Action<IReceivedEndpointConfigurator> options = null)
+        public void ReceiveEndpoint(string endpoint, Action<IReceiveEndpointConfigurator> options = null)
         {
             var consumerConfigurator = (AbstractConsumerConfigurator)configurator;
             var currentConfigurator = consumerConfigurator
                 .GetConfigurator<IReceiveEndpointDefinition>(typeof(TConsumer));
-            var receivedEndpointConfigurator = new ReceivedEndpointConfigurator();
+            var receivedEndpointConfigurator = new ReceiveEndpointConfigurator();
             options?.Invoke(receivedEndpointConfigurator);
             if (currentConfigurator is null)
             {
@@ -61,7 +61,7 @@ public static class ConsumerDispatchExtensions
             void SetConfig(IReceiveEndpointDefinition config)
             {
                 if (config is not ReceiveEndpointDefinition definition) return;
-                definition.SetReceivedEndpoint(endpoint);
+                definition.SetReceiveEndpoint(endpoint);
                 if (options is not null)
                 {
                     definition.SetAutoDelete(receivedEndpointConfigurator.AutoDelete);

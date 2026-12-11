@@ -30,7 +30,7 @@ Re-verified every row against current code (grep, not re-reasoned from the origi
 | Batch consumers | `IConsumer<Batch<T>>` | `IBatch<T>`, `IBatchAccumulator`, `BatchRetryPipelineBehavior` |
 | Saga / state machine | Automatonymous / `MassTransitStateMachine<T>` | `FxLink.StateMachine` (+ EF Core persistence) |
 | Courier (routing slips) | `IRoutingSlipExecutor` | `FxLink.RoutingSlip` (execute + compensate) |
-| Delayed messaging | Delayed exchange / Quartz | `IDelayMessageProvider` + `RabbitMqScheduleExchangeProvider` |
+| Delayed messaging | Delayed exchange / Quartz | `IDelayMessageProvider` + `RabbitMqDelayMessageProvider` |
 | Faults | `Fault<T>` | `Fault.cs`, `RequestTimeoutExpired.cs` |
 | Consumer definitions | `ConsumerDefinition<T>` | `IConsumerDefinition<T>` |
 | Process supervision | — (no direct MT equivalent) | `ServerSupervisor` with OneForOne/OneForAll/RestForOne strategies — arguably **more sophisticated** than MassTransit here |

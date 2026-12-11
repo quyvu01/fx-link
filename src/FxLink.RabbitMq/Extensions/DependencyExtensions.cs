@@ -38,6 +38,6 @@ public static class DependencyExtensions
         /// something else (Quartz, Hangfire, Redis, ...) instead.
         /// </summary>
         public void UseRabbitMqDelayScheduler() =>
-            configurator.Services.AddSingleton<IDelayMessageProvider, RabbitMqScheduleExchangeProvider>();
+            configurator.Services.AddSingleton<IDelayMessageProvider, RabbitMqDelayMessageProvider>();
     }
 }

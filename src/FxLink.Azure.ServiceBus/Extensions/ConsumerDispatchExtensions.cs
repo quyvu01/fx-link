@@ -11,7 +11,7 @@ public static class ConsumerDispatchExtensions
     {
         // Overrides the subscription a consumer reads through — otherwise derived from the consumer type
         // (see ServiceBusNamingExtensions.GetSubscriptionName). Names over 50 characters are shortened.
-        public void ReceivedEndpoint(string endpoint)
+        public void ReceiveEndpoint(string endpoint)
         {
             ArgumentException.ThrowIfNullOrEmpty(endpoint);
             var consumerConfigurator = (AbstractConsumerConfigurator)configurator;

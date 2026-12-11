@@ -15,7 +15,7 @@ public static class RoutingSlipBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(arguments);
-        var json = JsonSerializer.Serialize(arguments, DistributedConfigurators.JsonSerializerOptions);
+        var json = JsonSerializer.Serialize(arguments, MessagingConstants.JsonSerializerOptions);
         return builder.AddArgument(new DynamicRoutingMessage(uri.ToString(), json));
     }
 }

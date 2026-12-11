@@ -54,8 +54,8 @@ public class OutboxDispatcherWorkerTests
         {
             PartitionKey = partitionKey,
             MessageType = typeof(Payload).AssemblyQualifiedName,
-            Payload = JsonSerializer.Serialize(payload, DistributedConfigurators.JsonSerializerOptions),
-            SerializedHeaders = JsonSerializer.Serialize(headers, DistributedConfigurators.JsonSerializerOptions)
+            Payload = JsonSerializer.Serialize(payload, MessagingConstants.JsonSerializerOptions),
+            SerializedHeaders = JsonSerializer.Serialize(headers, MessagingConstants.JsonSerializerOptions)
         };
     }
 

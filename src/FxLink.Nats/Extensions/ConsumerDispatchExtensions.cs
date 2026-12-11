@@ -12,7 +12,7 @@ public static class ConsumerDispatchExtensions
         // Overrides the JetStream durable consumer name a consumer reads through — otherwise
         // derived from the consumer type (see NatsNamingExtensions.GetConsumerName). Instances
         // sharing a name share one consumer and split its messages between them.
-        public void ReceivedEndpoint(string endpoint)
+        public void ReceiveEndpoint(string endpoint)
         {
             ArgumentException.ThrowIfNullOrEmpty(endpoint);
             var consumerConfigurator = (AbstractConsumerConfigurator)configurator;

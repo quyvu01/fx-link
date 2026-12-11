@@ -17,7 +17,7 @@ internal sealed class ServiceBusDelayMessageProvider(IServiceBusMessagingClient 
         CancellationToken cancellationToken = default) where TMessage : class
     {
         var envelope = new Envelope<TMessage>(message, context);
-        var serializedMessage = JsonSerializer.Serialize(envelope, DistributedConfigurators.JsonSerializerOptions);
+        var serializedMessage = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
         // No target subscription: a delayed publish still fans out to every subscriber.
         return client.PublishAsync(client.GetTopicName(typeof(TMessage)), serializedMessage,
             typeof(TMessage).AssemblyQualifiedName,

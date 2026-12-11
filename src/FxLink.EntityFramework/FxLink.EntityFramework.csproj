@@ -38,7 +38,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <InternalsVisibleTo Include="FxLink.Messaging.EntityFrameworkCore.Tests"/>
+        <InternalsVisibleTo Include="FxLink.EntityFramework.Tests"/>
     </ItemGroup>
 
 </Project>

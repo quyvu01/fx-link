@@ -1,5 +1,5 @@
 using FxLink.Contexts;
-using FxLink.Implementations.StateMachines.Delegates;
+using FxLink.StateMachines.Delegates;
 
 namespace FxLink.Abstractions.StateMachine.Workflows;
 
@@ -104,5 +104,5 @@ public interface IEventOperator<TInstance, TMessage> : IEventOperator
     #endregion
 
 
-    IEventOperator<TInstance, TMessage> Activity(StateMchineOperatorActivity<TInstance, TMessage> activity);
+    IEventOperator<TInstance, TMessage> Activity(StateMachineOperatorActivity<TInstance, TMessage> activity);
 }

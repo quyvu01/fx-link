@@ -42,7 +42,7 @@ internal static class SqsNamingExtensions
     private const int MaxQueueNameLength = 80 - 11;
 
     // Also run over user-supplied custom names (IMessageConfigurator.Name(...),
-    // ReceivedEndpoint(...)) — a name that's valid on another transport, or that simply contains
+    // ReceiveEndpoint(...)) — a name that's valid on another transport, or that simply contains
     // dots, would otherwise fail CreateTopic/CreateQueue outright instead of just being renamed.
     internal static string Sanitize(string name)
     {

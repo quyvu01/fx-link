@@ -1,3 +1,4 @@
+using FxLink.Implementations.JobService.Messages;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
@@ -5,7 +6,6 @@ using FxLink.Abstractions;
 using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Exceptions;
-using FxLink.Implementations.JobService.JobStateMachines.Events;
 using FxLink.Serialization;
 using FxLink.Statics;
 
@@ -53,14 +53,14 @@ internal sealed class JobConsumeContext<TJob>(
             AttemptId,
             JobState = state is null
                 ? null
-                : JsonSerializer.Serialize(state, DistributedConfigurators.JsonSerializerOptions)
+                : JsonSerializer.Serialize(state, MessagingConstants.JsonSerializerOptions)
         }), CancellationToken.None);
 
     public bool TryGetJobState<TState>(out TState state) where TState : class
     {
         state = string.IsNullOrEmpty(startJob.JobState)
             ? null
-            : JsonSerializer.Deserialize<TState>(startJob.JobState, DistributedConfigurators.JsonSerializerOptions);
+            : JsonSerializer.Deserialize<TState>(startJob.JobState, MessagingConstants.JsonSerializerOptions);
         return state is not null;
     }
 

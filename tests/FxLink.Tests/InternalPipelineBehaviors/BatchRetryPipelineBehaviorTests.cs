@@ -88,9 +88,9 @@ public class BatchRetryPipelineBehaviorTests
         publisher.Published.Count.ShouldBe(1);
         publisher.Published[0].Message.ShouldBe(message.Message);
         publisher.Published[0].DelayTime.ShouldBe(TimeSpan.FromSeconds(1));
-        message.Headers.Get<int>(DistributedConfigurators.Headers.RetryCountKey).ShouldBe(1);
-        message.Headers.Get<string>(DistributedConfigurators.Headers.DeliveryKindKey)
-            .ShouldBe(DistributedConfigurators.DeliveryKinds.Retry);
+        message.Headers.Get<int>(MessagingConstants.Headers.RetryCountKey).ShouldBe(1);
+        message.Headers.Get<string>(MessagingConstants.Headers.DeliveryKindKey)
+            .ShouldBe(MessagingConstants.DeliveryKinds.Retry);
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public class BatchRetryPipelineBehaviorTests
     {
         var (behavior, publisher, provider) = BuildBehavior();
         var message = ContextFor("exhausted");
-        message.Headers.Set(DistributedConfigurators.Headers.RetryCountKey, 1); // the only interval already used
+        message.Headers.Set(MessagingConstants.Headers.RetryCountKey, 1); // the only interval already used
         var batchContext = BuildBatchContext(provider, message);
         var ex = new InvalidOperationException("boom");
 
@@ -106,9 +106,9 @@ public class BatchRetryPipelineBehaviorTests
 
         publisher.Published.Count.ShouldBe(1);
         publisher.Published[0].DelayTime.ShouldBeNull();
-        message.Headers.Get<string>(DistributedConfigurators.Headers.DeliveryKindKey)
-            .ShouldBe(DistributedConfigurators.DeliveryKinds.DeadLetter);
-        message.Headers.Get<string>(DistributedConfigurators.Headers.ExceptionTypeKey)
+        message.Headers.Get<string>(MessagingConstants.Headers.DeliveryKindKey)
+            .ShouldBe(MessagingConstants.DeliveryKinds.DeadLetter);
+        message.Headers.Get<string>(MessagingConstants.Headers.ExceptionTypeKey)
             .ShouldBe(typeof(InvalidOperationException).FullName);
     }
 
@@ -118,16 +118,16 @@ public class BatchRetryPipelineBehaviorTests
         var (behavior, publisher, provider) = BuildBehavior();
         var freshMessage = ContextFor("fresh");
         var exhaustedMessage = ContextFor("exhausted");
-        exhaustedMessage.Headers.Set(DistributedConfigurators.Headers.RetryCountKey, 1);
+        exhaustedMessage.Headers.Set(MessagingConstants.Headers.RetryCountKey, 1);
         var batchContext = BuildBatchContext(provider, freshMessage, exhaustedMessage);
 
         await behavior.ConsumeAsync(batchContext, AlwaysThrows(new InvalidOperationException("boom")));
 
         publisher.Published.Count.ShouldBe(2);
-        freshMessage.Headers.Get<string>(DistributedConfigurators.Headers.DeliveryKindKey)
-            .ShouldBe(DistributedConfigurators.DeliveryKinds.Retry);
-        exhaustedMessage.Headers.Get<string>(DistributedConfigurators.Headers.DeliveryKindKey)
-            .ShouldBe(DistributedConfigurators.DeliveryKinds.DeadLetter);
+        freshMessage.Headers.Get<string>(MessagingConstants.Headers.DeliveryKindKey)
+            .ShouldBe(MessagingConstants.DeliveryKinds.Retry);
+        exhaustedMessage.Headers.Get<string>(MessagingConstants.Headers.DeliveryKindKey)
+            .ShouldBe(MessagingConstants.DeliveryKinds.DeadLetter);
     }
 
     [Fact]

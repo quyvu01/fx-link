@@ -59,7 +59,7 @@ public class RabbitMqDurableTests
     private sealed class TemporaryEchoDefinition : ConsumerDefinition<EchoConsumer>
     {
         public override void Configure(IConsumerConfigurator<EchoConsumer> options) =>
-            options.ReceivedEndpoint("fxlink.temporary.echo", endpoint => endpoint.AutoDelete = true);
+            options.ReceiveEndpoint("fxlink.temporary.echo", endpoint => endpoint.AutoDelete = true);
     }
 
     private static async Task<JsonElement[]> GetArrayAsync(HttpClient http, string path)

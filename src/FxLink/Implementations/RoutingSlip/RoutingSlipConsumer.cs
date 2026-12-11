@@ -112,7 +112,7 @@ internal class RoutingSlipConsumer<TVariable>(
 
         var (argumentType, logType) = resolvedShape;
         var argument = JsonSerializer.Deserialize(message.Json, argumentType,
-            DistributedConfigurators.JsonSerializerOptions);
+            MessagingConstants.JsonSerializerOptions);
 
         var activityProxyType = logType is null
             ? typeof(IExecuteActivityProxy<>).MakeGenericType(argumentType)
@@ -157,7 +157,7 @@ internal class RoutingSlipConsumer<TVariable>(
                         argumentType.AssemblyQualifiedName,
                         result.Log?.GetType().AssemblyQualifiedName,
                         JsonSerializer.Serialize(result.Log, result.Log?.GetType() ?? typeof(object),
-                            DistributedConfigurators.JsonSerializerOptions));
+                            MessagingConstants.JsonSerializerOptions));
                     ActivityLogEntry[] updatedActivityLog = [.. activityLogs ?? [], completedEntry];
 
                     await PublishNextAsync(remainingItineraries, updatedActivityLog, variables, context, token);
@@ -196,7 +196,7 @@ internal class RoutingSlipConsumer<TVariable>(
         internalContext.SetContext(routingSlipContext);
 
         var nextArg = JsonSerializer.Deserialize(nextItineraryStep.Json, nextArgType,
-            DistributedConfigurators.JsonSerializerOptions);
+            MessagingConstants.JsonSerializerOptions);
 
         await routingSlipPublisher.PublishAsync(nextArg, ctx =>
         {
@@ -229,7 +229,7 @@ internal class RoutingSlipConsumer<TVariable>(
         var proxyType = typeof(IExecuteActivityProxy<,>).MakeGenericType(argumentType, logType);
         if (services.GetService(proxyType) is not ExecuteActivityArgLogProxy proxy) return;
 
-        var log = JsonSerializer.Deserialize(logEntry.LogJson, logType, DistributedConfigurators.JsonSerializerOptions);
+        var log = JsonSerializer.Deserialize(logEntry.LogJson, logType, MessagingConstants.JsonSerializerOptions);
         var compensateResult = await proxy.CompensateAsync(log, context, token);
         if (!compensateResult.IsCompensated)
             logger.LogWarning(compensateResult.Exception,

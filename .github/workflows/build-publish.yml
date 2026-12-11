@@ -61,7 +61,7 @@ jobs:
           dotnet test tests/FxLink.Tests/FxLink.Tests.csproj --no-restore -c Release
           dotnet test tests/FxLink.Nats.Tests/FxLink.Nats.Tests.csproj --no-restore -c Release
           dotnet test tests/FxLink.Azure.ServiceBus.Tests/FxLink.Azure.ServiceBus.Tests.csproj --no-restore -c Release
-          dotnet test tests/FxLink.Messaging.EntityFrameworkCore.Tests/FxLink.Messaging.EntityFrameworkCore.Tests.csproj --no-restore -c Release
+          dotnet test tests/FxLink.EntityFramework.Tests/FxLink.EntityFramework.Tests.csproj --no-restore -c Release
 
   calc-version:
     name: Calculate Version

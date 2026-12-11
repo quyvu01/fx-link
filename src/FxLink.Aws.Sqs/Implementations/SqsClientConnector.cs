@@ -32,16 +32,16 @@ internal sealed class SqsClientConnector<TMessage>(
 
     public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
     {
-        var deliveryKind = context.Headers.Get<string>(DistributedConfigurators.Headers.DeliveryKindKey);
+        var deliveryKind = context.Headers.Get<string>(MessagingConstants.Headers.DeliveryKindKey);
         var delay = (context as IPublishContext)?.DelayTime;
 
         // Retry/dead-letter wire mechanics aren't implemented yet for this transport — fail
         // loudly instead of silently sending as a plain publish.
-        if (deliveryKind is DistributedConfigurators.DeliveryKinds.Retry
-            or DistributedConfigurators.DeliveryKinds.DeadLetter)
+        if (deliveryKind is MessagingConstants.DeliveryKinds.Retry
+            or MessagingConstants.DeliveryKinds.DeadLetter)
             throw new NotSupportedException($"{deliveryKind} delivery is not implemented yet for the SQS transport.");
 
-        if (deliveryKind == DistributedConfigurators.DeliveryKinds.Delay)
+        if (deliveryKind == MessagingConstants.DeliveryKinds.Delay)
         {
             if (_delayMessageProvider is null)
                 throw new InvalidOperationException(
@@ -54,7 +54,7 @@ internal sealed class SqsClientConnector<TMessage>(
         }
 
         var envelope = new Envelope<TMessage>(message, context);
-        var serializedMessage = JsonSerializer.Serialize(envelope, DistributedConfigurators.JsonSerializerOptions);
+        var serializedMessage = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
         var messageTypeName = typeof(TMessage).AssemblyQualifiedName;
 
         // The response leg: SNS PublishRequest can't route to one specific requester, so this
@@ -64,7 +64,7 @@ internal sealed class SqsClientConnector<TMessage>(
         // instead of by message type.
         if (context is IResponseContext responseContext)
         {
-            var replyQueueUrl = responseContext.Headers.Get<string>(DistributedConfigurators.Headers.ReplyToKey);
+            var replyQueueUrl = responseContext.Headers.Get<string>(MessagingConstants.Headers.ReplyToKey);
             if (string.IsNullOrEmpty(replyQueueUrl)) return; // no reply address — nothing to send to
             await sqsConnection.Sqs.SendMessageAsync(new SendMessageRequest
             {
@@ -94,7 +94,7 @@ internal sealed class SqsClientConnector<TMessage>(
         var envelope = (messageDefinition is { MessageConfigurator.IsRawJsonSerializer: true }) switch
         {
             false => JsonSerializer.Deserialize<ConsumerContextEnvelope<TMessage>>(message.Body,
-                DistributedConfigurators.JsonSerializerOptions),
+                MessagingConstants.JsonSerializerOptions),
             _ => new ConsumerContextEnvelope<TMessage>
             {
                 Message = JsonSerializer.Deserialize<TMessage>(message.Body,
@@ -118,7 +118,7 @@ internal sealed class SqsClientConnector<TMessage>(
         var headers = envelope.Context.Headers;
         if (message.MessageAttributes.TryGetValue("ReplyTo", out var replyTo) &&
             replyTo.StringValue is { Length: > 0 } replyQueueUrl)
-            headers.Set(DistributedConfigurators.Headers.ReplyToKey, replyQueueUrl);
+            headers.Set(MessagingConstants.Headers.ReplyToKey, replyQueueUrl);
         var consumerContext = new ConsumeContext<TMessage>(envelope.Message, headers, envelope.Context.CorrelationId,
             envelope.Context.RequesterId, envelope.Context.SentTime, envelope.Context.HostInfo,
             envelope.Context.TimeToLive, envelope.Context.MessageId);

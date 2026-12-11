@@ -38,7 +38,7 @@ internal sealed class SqsDelayMessageProvider(ISqsClient client, ISqsConnection 
         if (queueUrls.Count == 0) return;
 
         var envelope = new Envelope<TMessage>(message, context);
-        var serializedMessage = JsonSerializer.Serialize(envelope, DistributedConfigurators.JsonSerializerOptions);
+        var serializedMessage = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
 
         await Task.WhenAll(queueUrls.Select(queueUrl => sqsConnection.Sqs.SendMessageAsync(new SendMessageRequest
         {

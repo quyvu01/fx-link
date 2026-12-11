@@ -34,7 +34,7 @@ internal sealed class RoutingSlipExecutor(IServiceProvider serviceProvider) : IR
         if (routingSlipPublisher is not IInternalContext internalContext) return;
         internalContext.SetContext(routingSlipContext);
         var nextArg = JsonSerializer.Deserialize(nextItineraryStep.Json, nextArgType,
-            DistributedConfigurators.JsonSerializerOptions);
+            MessagingConstants.JsonSerializerOptions);
 
         await routingSlipPublisher.PublishAsync(nextArg, ctx =>
         {

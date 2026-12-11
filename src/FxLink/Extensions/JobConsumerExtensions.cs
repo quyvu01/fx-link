@@ -1,8 +1,9 @@
+using FxLink.Implementations.JobService.Messages;
+using FxLink.JobService;
+using FxLink.Registries.Implementations;
 using FxLink.Abstractions;
-using FxLink.Abstractions.JobService;
 using FxLink.Implementations.JobService;
 using FxLink.Implementations.JobService.JobStateMachines;
-using FxLink.Implementations.JobService.JobStateMachines.Events;
 using FxLink.Registries;
 using FxLink.Serialization;
 using Microsoft.Extensions.DependencyInjection;

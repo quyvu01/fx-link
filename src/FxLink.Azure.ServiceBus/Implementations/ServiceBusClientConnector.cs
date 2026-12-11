@@ -32,10 +32,10 @@ internal sealed class ServiceBusClientConnector<TMessage>(
 
     public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
     {
-        var deliveryKind = context.Headers.Get<string>(DistributedConfigurators.Headers.DeliveryKindKey);
+        var deliveryKind = context.Headers.Get<string>(MessagingConstants.Headers.DeliveryKindKey);
         var delay = (context as IPublishContext)?.DelayTime;
 
-        if (deliveryKind == DistributedConfigurators.DeliveryKinds.Delay)
+        if (deliveryKind == MessagingConstants.DeliveryKinds.Delay)
         {
             if (_delayMessageProvider is null)
                 throw new InvalidOperationException(
@@ -49,24 +49,24 @@ internal sealed class ServiceBusClientConnector<TMessage>(
 
         // Dead-letter: settle the delivery being handled into its subscription's native dead-letter queue —
         // no copy is sent, so the queue keeps the original message, plus the reason.
-        if (deliveryKind == DistributedConfigurators.DeliveryKinds.DeadLetter)
+        if (deliveryKind == MessagingConstants.DeliveryKinds.DeadLetter)
         {
             var scope = DeliveryScope.Current ?? throw new InvalidOperationException(
                 "Dead-lettering needs the message delivery being handled; none is in scope.");
             await scope.DeadLetterAsync(
-                context.Headers.Get<string>(DistributedConfigurators.Headers.ExceptionTypeKey) ?? "DeadLettered",
-                context.Headers.Get<string>(DistributedConfigurators.Headers.ExceptionMessageKey));
+                context.Headers.Get<string>(MessagingConstants.Headers.ExceptionTypeKey) ?? "DeadLettered",
+                context.Headers.Get<string>(MessagingConstants.Headers.ExceptionMessageKey));
             return;
         }
 
         var envelope = new Envelope<TMessage>(message, context);
-        var serializedMessage = JsonSerializer.Serialize(envelope, DistributedConfigurators.JsonSerializerOptions);
+        var serializedMessage = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
         var messageTypeName = typeof(TMessage).AssemblyQualifiedName;
 
         // The response leg: into the shared reply queue, addressed to the requesting instance's session.
         if (context is IResponseContext responseContext)
         {
-            var replyQueue = responseContext.Headers.Get<string>(DistributedConfigurators.Headers.ReplyToKey);
+            var replyQueue = responseContext.Headers.Get<string>(MessagingConstants.Headers.ReplyToKey);
             var sessionId = responseContext.Headers.Get<string>(ServiceBusConstants.ReplyToSessionKey);
             if (string.IsNullOrEmpty(replyQueue) || string.IsNullOrEmpty(sessionId)) return; // nobody to reply to
             await client.PublishReplyAsync(replyQueue, sessionId, serializedMessage, messageTypeName, token);
@@ -79,7 +79,7 @@ internal sealed class ServiceBusClientConnector<TMessage>(
         // Retry: back onto the topic after the backoff, targeted at the subscription that failed so no other
         // consumer of the message sees it again. A fresh MessageId — the original's would be dropped as a duplicate
         // on a topic with duplicate detection — and the failed delivery itself completes normally afterwards.
-        if (deliveryKind == DistributedConfigurators.DeliveryKinds.Retry)
+        if (deliveryKind == MessagingConstants.DeliveryKinds.Retry)
         {
             var scope = DeliveryScope.Current ?? throw new InvalidOperationException(
                 "A retry needs the message delivery being handled; none is in scope.");
@@ -103,7 +103,7 @@ internal sealed class ServiceBusClientConnector<TMessage>(
         var envelope = (messageDefinition is { MessageConfigurator.IsRawJsonSerializer: true }) switch
         {
             false => JsonSerializer.Deserialize<ConsumerContextEnvelope<TMessage>>(body,
-                DistributedConfigurators.JsonSerializerOptions),
+                MessagingConstants.JsonSerializerOptions),
             _ => new ConsumerContextEnvelope<TMessage>
             {
                 Message = JsonSerializer.Deserialize<TMessage>(body,
@@ -127,7 +127,7 @@ internal sealed class ServiceBusClientConnector<TMessage>(
         var headers = envelope.Context.Headers;
         if (replyTo is { Length: > 0 } && replySessionId is { Length: > 0 })
         {
-            headers.Set(DistributedConfigurators.Headers.ReplyToKey, replyTo);
+            headers.Set(MessagingConstants.Headers.ReplyToKey, replyTo);
             headers.Set(ServiceBusConstants.ReplyToSessionKey, replySessionId);
         }
 

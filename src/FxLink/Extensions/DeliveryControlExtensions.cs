@@ -1,6 +1,6 @@
 using FxLink.Contexts;
 using FxLink.Exceptions;
-using static FxLink.Configurators.DistributedConfigurators;
+using static FxLink.Configurators.MessagingConstants;
 
 namespace FxLink.Extensions;
 

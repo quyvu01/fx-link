@@ -485,7 +485,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
     private static string GetMessageTypeName(IReadOnlyBasicProperties properties)
     {
         if (properties.Headers is { } headers &&
-            headers.TryGetValue(DistributedConfigurators.Headers.MessageTypeKey, out var value))
+            headers.TryGetValue(MessagingConstants.Headers.MessageTypeKey, out var value))
         {
             // A string in a header table is read back as bytes.
             var name = value switch

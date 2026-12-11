@@ -17,7 +17,7 @@ internal sealed class NatsDelayMessageProvider(INatsMessagingClient client) : ID
         CancellationToken cancellationToken = default) where TMessage : class
     {
         var envelope = new Envelope<TMessage>(message, context);
-        var serializedMessage = JsonSerializer.Serialize(envelope, DistributedConfigurators.JsonSerializerOptions);
+        var serializedMessage = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
         return client.PublishScheduledAsync(client.GetSubject(typeof(TMessage)), serializedMessage,
             typeof(TMessage).AssemblyQualifiedName, TimeSpan.FromMilliseconds(delayInMs), cancellationToken);
     }

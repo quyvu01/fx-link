@@ -29,7 +29,7 @@ internal sealed class OutboxRowSender(IServiceProvider serviceProvider)
 {
     public async Task SendAsync(OutboxMessage row, CancellationToken token = default)
     {
-        var serializerOptions = DistributedConfigurators.JsonSerializerOptions;
+        var serializerOptions = MessagingConstants.JsonSerializerOptions;
         var messageType = Type.GetType(row.MessageType)
             ?? throw new InvalidOperationException(
                 $"Cannot resolve outbox message type '{row.MessageType}' for outbox message {row.Id}.");

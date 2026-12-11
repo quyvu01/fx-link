@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using FxLink.Abstractions;
-using FxLink.Extensions;
 using FxLink.IntegrationTests.Support;
 using FxLink.RabbitMq.Extensions;
 using Xunit;

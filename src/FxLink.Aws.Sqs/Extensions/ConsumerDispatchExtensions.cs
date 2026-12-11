@@ -11,7 +11,7 @@ public static class ConsumerDispatchExtensions
     {
         // Overrides the SQS queue name a consumer's messages are read from — otherwise derived
         // from the consumer type (see SqsNamingExtensions.GetQueueName).
-        public void ReceivedEndpoint(string endpoint)
+        public void ReceiveEndpoint(string endpoint)
         {
             ArgumentException.ThrowIfNullOrEmpty(endpoint);
             var consumerConfigurator = (AbstractConsumerConfigurator)configurator;

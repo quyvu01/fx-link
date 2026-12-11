@@ -1,6 +1,6 @@
 using System.Linq.Expressions;
 using FxLink.Abstractions.StateMachine;
-using FxLink.Implementations.StateMachines.Delegates;
+using FxLink.StateMachines.Delegates;
 
 namespace FxLink.Registries;
 

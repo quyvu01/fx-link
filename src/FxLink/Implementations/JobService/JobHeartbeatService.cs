@@ -1,4 +1,4 @@
-using FxLink.Implementations.JobService.JobStateMachines.Events;
+using FxLink.Implementations.JobService.Messages;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 

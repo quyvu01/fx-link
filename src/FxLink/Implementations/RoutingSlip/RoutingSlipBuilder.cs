@@ -15,7 +15,7 @@ internal sealed class RoutingSlipBuilder : IRoutingSlipBuilder
 
     public IRoutingSlipBuilder AddArgument<TArgument>(TArgument arguments)
     {
-        var json = JsonSerializer.Serialize(arguments, DistributedConfigurators.JsonSerializerOptions);
+        var json = JsonSerializer.Serialize(arguments, MessagingConstants.JsonSerializerOptions);
         _itinerarySteps.Add(new ItineraryStep(typeof(TArgument).AssemblyQualifiedName, json));
         return this;
     }

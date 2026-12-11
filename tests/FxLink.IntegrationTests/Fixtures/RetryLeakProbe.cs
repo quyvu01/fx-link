@@ -38,8 +38,8 @@ public sealed class RetryLeakFollowUpConsumer : IConsumer<RetryLeakFollowUp>
     public Task ConsumeAsync(IConsumeContext<RetryLeakFollowUp> context, CancellationToken token = default)
     {
         Received[context.Message.Id] = (
-            context.Headers.Get<string>(DistributedConfigurators.Headers.DeliveryKindKey),
-            context.Headers.Get<int>(DistributedConfigurators.Headers.RetryCountKey));
+            context.Headers.Get<string>(MessagingConstants.Headers.DeliveryKindKey),
+            context.Headers.Get<int>(MessagingConstants.Headers.RetryCountKey));
         return Task.CompletedTask;
     }
 }

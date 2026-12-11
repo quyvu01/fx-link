@@ -29,10 +29,10 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
 
     public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
     {
-        var deliveryKind = context.Headers.Get<string>(DistributedConfigurators.Headers.DeliveryKindKey);
+        var deliveryKind = context.Headers.Get<string>(MessagingConstants.Headers.DeliveryKindKey);
         var delay = (context as IPublishContext)?.DelayTime;
 
-        if (deliveryKind == DistributedConfigurators.DeliveryKinds.Delay)
+        if (deliveryKind == MessagingConstants.DeliveryKinds.Delay)
         {
             if (_delayMessageProvider is null)
                 throw new InvalidOperationException(
@@ -45,14 +45,14 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
         }
 
         var envelope = new Envelope<TMessage>(message, context);
-        var serializedMessage = JsonSerializer.Serialize(envelope, DistributedConfigurators.JsonSerializerOptions);
+        var serializedMessage = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
         var messageTypeName = typeof(TMessage).AssemblyQualifiedName;
 
         // The response leg: straight to the reply subject the original request carried (see
         // ProcessMessageReceivedAsync's ReplyTo handling), over Core NATS rather than the stream.
         if (context is IResponseContext responseContext)
         {
-            var replySubject = responseContext.Headers.Get<string>(DistributedConfigurators.Headers.ReplyToKey);
+            var replySubject = responseContext.Headers.Get<string>(MessagingConstants.Headers.ReplyToKey);
             if (string.IsNullOrEmpty(replySubject)) return; // no reply address — nothing to send to
             await client.PublishReplyAsync(replySubject, serializedMessage, messageTypeName, token);
             return;
@@ -63,7 +63,7 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
             // Parked on the dead-letter subject, where each consumer's "-deadletter" durable
             // consumer retains it. No dedup id: it carries the original message's MessageId, which
             // JetStream would drop as a duplicate of the delivery that just failed.
-            case DistributedConfigurators.DeliveryKinds.DeadLetter:
+            case MessagingConstants.DeliveryKinds.DeadLetter:
                 await client.PublishAsync(client.GetDeadLetterSubject(typeof(TMessage)), serializedMessage,
                     messageTypeName, token: token);
                 return;
@@ -71,7 +71,7 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
             // Broker-side retry: schedule the message to reappear on its own subject once the
             // backoff elapses, freeing this delivery's ack slot immediately — the NATS analogue of
             // RabbitMq's TTL + dead-letter retry queue.
-            case DistributedConfigurators.DeliveryKinds.Retry:
+            case MessagingConstants.DeliveryKinds.Retry:
                 await client.PublishScheduledAsync(client.GetSubject(typeof(TMessage)), serializedMessage,
                     messageTypeName, delay ?? TimeSpan.Zero, token);
                 return;
@@ -91,7 +91,7 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
         var envelope = (messageDefinition is { MessageConfigurator.IsRawJsonSerializer: true }) switch
         {
             false => JsonSerializer.Deserialize<ConsumerContextEnvelope<TMessage>>(body,
-                DistributedConfigurators.JsonSerializerOptions),
+                MessagingConstants.JsonSerializerOptions),
             _ => new ConsumerContextEnvelope<TMessage>
             {
                 Message = JsonSerializer.Deserialize<TMessage>(body,
@@ -114,7 +114,7 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
         var serverConnector = scope.ServiceProvider.GetRequiredService<IConsumerConnector<TMessage>>();
         var headers = envelope.Context.Headers;
         if (replyTo is { Length: > 0 })
-            headers.Set(DistributedConfigurators.Headers.ReplyToKey, replyTo);
+            headers.Set(MessagingConstants.Headers.ReplyToKey, replyTo);
         var consumerContext = new ConsumeContext<TMessage>(envelope.Message, headers,
             envelope.Context.CorrelationId, envelope.Context.RequesterId, envelope.Context.SentTime,
             envelope.Context.HostInfo, envelope.Context.TimeToLive, envelope.Context.MessageId);

@@ -23,12 +23,12 @@ internal class MessageConfigurator<TMessage> : IMessageConfigurator<TMessage>, I
 
     private JsonSerializerOptions BuildRawJsonSerializerOptions()
     {
-        if (_rawJsonConfigure is null) return DistributedConfigurators.JsonSerializerOptions;
+        if (_rawJsonConfigure is null) return MessagingConstants.JsonSerializerOptions;
 
         var options = new RawJsonSerializerOptions();
         _rawJsonConfigure.Invoke(options);
 
-        return new JsonSerializerOptions(DistributedConfigurators.JsonSerializerOptions)
+        return new JsonSerializerOptions(MessagingConstants.JsonSerializerOptions)
         {
             PropertyNamingPolicy = options.PropertyNamingPolicy,
             PropertyNameCaseInsensitive = options.PropertyNameCaseInsensitive,

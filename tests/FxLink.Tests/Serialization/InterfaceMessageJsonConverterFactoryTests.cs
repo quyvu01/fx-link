@@ -44,8 +44,8 @@ public class InterfaceMessageJsonConverterFactoryTests
         var orderId = Guid.NewGuid();
         var message = MessageContractActivator.CreateFrom<IOrderCreatedContract>(new { OrderId = orderId, Amount = 42m });
 
-        var json = JsonSerializer.Serialize(message, DistributedConfigurators.JsonSerializerOptions);
-        var roundTripped = JsonSerializer.Deserialize<IOrderCreatedContract>(json, DistributedConfigurators.JsonSerializerOptions);
+        var json = JsonSerializer.Serialize(message, MessagingConstants.JsonSerializerOptions);
+        var roundTripped = JsonSerializer.Deserialize<IOrderCreatedContract>(json, MessagingConstants.JsonSerializerOptions);
 
         roundTripped.ShouldNotBeNull();
         roundTripped.OrderId.ShouldBe(orderId);

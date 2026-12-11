@@ -7,7 +7,7 @@ namespace FxLink.Serialization;
 /// Lets System.Text.Json deserialize a bare message-contract interface by routing it through the
 /// Reflection.Emit-generated concrete implementation from <see cref="MessageContractTypeFactory"/>.
 /// <see cref="CanConvert"/>'s scoping is safety-critical: this factory is registered globally on
-/// the shared <see cref="Configurators.DistributedConfigurators.JsonSerializerOptions"/>, so it
+/// the shared <see cref="Configurators.MessagingConstants.JsonSerializerOptions"/>, so it
 /// must reject framework interfaces (IEnumerable&lt;T&gt;, IDictionary&lt;K,V&gt;, IDisposable, etc.) or it
 /// would hijack serialization anywhere those appear, not just FxLink message envelopes.
 /// </summary>

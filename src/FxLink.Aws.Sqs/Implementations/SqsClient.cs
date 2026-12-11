@@ -170,9 +170,9 @@ internal sealed class SqsClient(
             : messageType.GetTopicName();
     }
 
-    // A consumer can override its SQS queue name via IConsumerConfigurator<TConsumer>.ReceivedEndpoint(...)
+    // A consumer can override its SQS queue name via IConsumerConfigurator<TConsumer>.ReceiveEndpoint(...)
     // (FxLink.Aws.Sqs.Extensions.ConsumerDispatchExtensions) — same mechanism/shape as RabbitMq's
-    // own ReceivedEndpoint, just without AutoDelete (no SQS equivalent).
+    // own ReceiveEndpoint, just without AutoDelete (no SQS equivalent).
     private string ResolveQueueName(Type consumerType)
     {
         var consumerConfiguration = serviceProvider

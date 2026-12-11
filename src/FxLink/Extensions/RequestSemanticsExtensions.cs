@@ -1,5 +1,5 @@
 using FxLink.Contexts;
-using static FxLink.Configurators.DistributedConfigurators;
+using static FxLink.Configurators.MessagingConstants;
 
 namespace FxLink.Extensions;
 

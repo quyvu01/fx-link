@@ -1,9 +1,9 @@
+using FxLink.Implementations.JobService.Messages;
 using System.Text.Json;
 using FxLink.Abstractions;
 using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Extensions;
-using FxLink.Implementations.JobService.JobStateMachines.Events;
 
 namespace FxLink.Implementations.JobService;
 
@@ -16,7 +16,7 @@ internal sealed class JobSubmittedConsumer<TJob> : IConsumer<IJobSubmit<TJob>> w
             context.Message.JobId,
             JobTypeId = JobTypeIds.Of(typeof(TJob)),
             typeof(TJob).AssemblyQualifiedName,
-            Properties = JsonSerializer.Serialize(context.Message.Job, DistributedConfigurators.JsonSerializerOptions)
+            Properties = JsonSerializer.Serialize(context.Message.Job, MessagingConstants.JsonSerializerOptions)
         }, token: token);
         await Task.Yield();
     }

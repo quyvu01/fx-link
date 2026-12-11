@@ -38,7 +38,7 @@ internal sealed class HeaderBag : IHeaders
             case JsonElement element:
                 try
                 {
-                    return element.Deserialize<T>(DistributedConfigurators.JsonSerializerOptions);
+                    return element.Deserialize<T>(MessagingConstants.JsonSerializerOptions);
                 }
                 catch
                 {

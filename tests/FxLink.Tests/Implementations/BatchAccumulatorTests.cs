@@ -17,7 +17,7 @@ public class BatchAccumulatorTests
     private static IConsumeContext<Payload> RetriedContextFor(string value)
     {
         var context = ContextFor(value);
-        context.Headers.Set(DistributedConfigurators.Headers.RetryCountKey, 1);
+        context.Headers.Set(MessagingConstants.Headers.RetryCountKey, 1);
         return context;
     }
 

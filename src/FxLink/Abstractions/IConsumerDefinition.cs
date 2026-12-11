@@ -21,7 +21,7 @@ public abstract class ConsumerDefinition<TConsumer> : IConsumerDefinition<TConsu
     public virtual void Configure(IConsumerConfigurator<TConsumer> options)
     {
         options.UseMessageRetry(r => r
-            .Intervals(DistributedConfigurators.DefaultRetryPolicy));
+            .Intervals(MessagingConstants.DefaultRetryPolicy));
     }
 
     public IConsumerConfigurator<TConsumer> ConsumerConfigurator { get; } = new ConsumerConfigurator<TConsumer>();

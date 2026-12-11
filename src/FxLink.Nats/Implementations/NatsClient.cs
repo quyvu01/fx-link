@@ -248,7 +248,7 @@ internal sealed class NatsClient(
             : messageType.GetSubjectName();
     }
 
-    // A consumer can override its durable name via IConsumerConfigurator<TConsumer>.ReceivedEndpoint(...).
+    // A consumer can override its durable name via IConsumerConfigurator<TConsumer>.ReceiveEndpoint(...).
     private string ResolveConsumerName(Type consumerType)
     {
         var consumerConfiguration = serviceProvider

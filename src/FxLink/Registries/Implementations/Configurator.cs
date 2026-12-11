@@ -1,3 +1,4 @@
+using FxLink.Implementations.JobService.Messages;
 using System.Reflection;
 using FxLink.Abstractions;
 using FxLink.Abstractions.JobService;
@@ -5,7 +6,6 @@ using FxLink.BackgroundServices;
 using FxLink.Extensions;
 using FxLink.Implementations;
 using FxLink.Implementations.JobService;
-using FxLink.Implementations.JobService.JobStateMachines.Events;
 using FxLink.InMemory;
 using FxLink.InternalPipelineBehaviors;
 using FxLink.Supervision;
@@ -40,8 +40,8 @@ internal class Configurator(IServiceCollection services) : IConfigurator
     // Not use in production
     public void UseInMemory()
     {
-        Services.TryAddSingleton(typeof(IInMemoryMessageProcessor<>), typeof(InMemoryInMemoryMessage<>));
-        Services.AddSingleton<InMemoryMessageUnPublisherDispatcher>();
+        Services.TryAddSingleton(typeof(IInMemoryMessageProcessor<>), typeof(InMemoryMessageProcessor<>));
+        Services.AddSingleton<InMemoryScheduleCanceller>();
         Services.TryAddSingleton(typeof(IClientConnector<>), typeof(InMemoryClientConnector<>));
         Services.AddSingleton<InMemoryResponseProcessor>();
     }

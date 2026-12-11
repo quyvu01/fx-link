@@ -21,5 +21,5 @@ internal sealed class MessageRetryPolicy : IMessageRetryPolicy
     }
 
     internal static MessageRetryPolicy DefaultMessageRetryPolicy =>
-        new() { RetryIntervals = DistributedConfigurators.DefaultRetryPolicy };
+        new() { RetryIntervals = MessagingConstants.DefaultRetryPolicy };
 }

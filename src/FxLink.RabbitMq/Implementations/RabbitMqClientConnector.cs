@@ -30,10 +30,10 @@ internal class RabbitMqClientConnector<TMessage>(
 
     public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
     {
-        var deliveryKind = context.Headers.Get<string>(DistributedConfigurators.Headers.DeliveryKindKey);
+        var deliveryKind = context.Headers.Get<string>(MessagingConstants.Headers.DeliveryKindKey);
         var delay = (context as IPublishContext)?.DelayTime;
 
-        if (deliveryKind == DistributedConfigurators.DeliveryKinds.Delay)
+        if (deliveryKind == MessagingConstants.DeliveryKinds.Delay)
         {
             if (_delayMessageProvider is null)
                 throw new InvalidOperationException(
@@ -49,7 +49,7 @@ internal class RabbitMqClientConnector<TMessage>(
         {
             CorrelationId = context.CorrelationId.ToString(),
             Headers = new Dictionary<string, object>
-                { [DistributedConfigurators.Headers.MessageTypeKey] = typeof(TMessage).AssemblyQualifiedName }
+                { [MessagingConstants.Headers.MessageTypeKey] = typeof(TMessage).AssemblyQualifiedName }
         };
         switch (context)
         {
@@ -67,7 +67,7 @@ internal class RabbitMqClientConnector<TMessage>(
                 props.Expiration = ((long)ttl.TotalMilliseconds).ToString();
                 break;
             case IPublishContext
-                when deliveryKind == DistributedConfigurators.DeliveryKinds.Retry && delay is { } retryDelay:
+                when deliveryKind == MessagingConstants.DeliveryKinds.Retry && delay is { } retryDelay:
                 props.Expiration = ((long)retryDelay.TotalMilliseconds).ToString();
                 break;
             case IPublishContext publisherContext:
@@ -79,17 +79,17 @@ internal class RabbitMqClientConnector<TMessage>(
         }
 
         var envelope = new Envelope<TMessage>(message, context);
-        var serializedMessage = JsonSerializer.Serialize(envelope, DistributedConfigurators.JsonSerializerOptions);
+        var serializedMessage = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
         var messageBytes = Encoding.UTF8.GetBytes(serializedMessage);
         var routingKey = string.Empty;
         if (context is IResponseContext responseContext)
-            routingKey = responseContext.Headers.Get<string>(DistributedConfigurators.Headers.ReplyToKey);
+            routingKey = responseContext.Headers.Get<string>(MessagingConstants.Headers.ReplyToKey);
 
         var exchangeName = GetExchangeName(context, deliveryKind);
         // Plain publishes only. A request still fails fast when nobody serves it, replies use the default
         // exchange, and retry/dead-letter exchanges are declared with the consumer that owns them.
-        if (context is IPublishContext && deliveryKind is not (DistributedConfigurators.DeliveryKinds.Retry
-                or DistributedConfigurators.DeliveryKinds.DeadLetter))
+        if (context is IPublishContext && deliveryKind is not (MessagingConstants.DeliveryKinds.Retry
+                or MessagingConstants.DeliveryKinds.DeadLetter))
             await client.EnsureExchangeAsync(exchangeName, token);
         await client.PublishMessageAsync(new MessagePublisher(exchangeName, routingKey, props, messageBytes), token);
     }
@@ -100,8 +100,8 @@ internal class RabbitMqClientConnector<TMessage>(
         var exchangeName = GetExchangeName();
         return deliveryKind switch
         {
-            DistributedConfigurators.DeliveryKinds.Retry => exchangeName.GetRetryExchangeName(),
-            DistributedConfigurators.DeliveryKinds.DeadLetter => exchangeName.GetDeadLetterExchangeName(),
+            MessagingConstants.DeliveryKinds.Retry => exchangeName.GetRetryExchangeName(),
+            MessagingConstants.DeliveryKinds.DeadLetter => exchangeName.GetDeadLetterExchangeName(),
             _ => exchangeName
         };
     }
@@ -114,7 +114,7 @@ internal class RabbitMqClientConnector<TMessage>(
         var envelope = (messageDefinition is { MessageConfigurator.IsRawJsonSerializer : true }) switch
         {
             false => JsonSerializer.Deserialize<ConsumerContextEnvelope<TMessage>>(bodyAsJson,
-                DistributedConfigurators.JsonSerializerOptions),
+                MessagingConstants.JsonSerializerOptions),
             _ => new ConsumerContextEnvelope<TMessage>
             {
                 Message = JsonSerializer.Deserialize<TMessage>(bodyAsJson,
@@ -137,7 +137,7 @@ internal class RabbitMqClientConnector<TMessage>(
         var serverConnector = scope.ServiceProvider.GetRequiredService<IConsumerConnector<TMessage>>();
         var headers = envelope.Context.Headers;
         if (args.BasicProperties.ReplyTo is { Length: > 0 } replyTo)
-            headers.Set(DistributedConfigurators.Headers.ReplyToKey, replyTo);
+            headers.Set(MessagingConstants.Headers.ReplyToKey, replyTo);
         var consumerContext = new ConsumeContext<TMessage>(envelope.Message, headers, envelope.Context.CorrelationId,
             envelope.Context.RequesterId, envelope.Context.SentTime, envelope.Context.HostInfo,
             envelope.Context.TimeToLive, envelope.Context.MessageId);

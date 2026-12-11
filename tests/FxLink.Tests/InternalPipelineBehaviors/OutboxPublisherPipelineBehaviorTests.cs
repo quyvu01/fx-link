@@ -135,7 +135,7 @@ public class OutboxPublisherPipelineBehaviorTests
         await behavior.PublishAsync(new Payload("hello"), ContextFor(Guid.NewGuid()), _ => Task.CompletedTask);
 
         var roundTripped = JsonSerializer.Deserialize<Payload>(store.Enqueued.Single().Payload,
-            DistributedConfigurators.JsonSerializerOptions);
+            MessagingConstants.JsonSerializerOptions);
 
         roundTripped.ShouldBe(new Payload("hello"));
     }
@@ -154,7 +154,7 @@ public class OutboxPublisherPipelineBehaviorTests
         enqueued.MessageType.ShouldBe(typeof(IStockCreatedContract).AssemblyQualifiedName);
 
         var roundTripped = JsonSerializer.Deserialize<IStockCreatedContract>(enqueued.Payload,
-            DistributedConfigurators.JsonSerializerOptions);
+            MessagingConstants.JsonSerializerOptions);
         roundTripped.Name.ShouldBe("Widget");
         roundTripped.Code.ShouldBe("W-1");
     }
@@ -172,7 +172,7 @@ public class OutboxPublisherPipelineBehaviorTests
         await behavior.PublishAsync(new Payload("a"), context, _ => Task.CompletedTask);
 
         var roundTripped = JsonSerializer.Deserialize<IHeaders>(store.Enqueued.Single().SerializedHeaders,
-            DistributedConfigurators.JsonSerializerOptions);
+            MessagingConstants.JsonSerializerOptions);
         roundTripped.Get<string>("token").ShouldBe("abc-123");
     }
 

@@ -1,9 +1,10 @@
+using FxLink.Implementations.JobService.Messages;
+using FxLink.JobService;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using FxLink.Abstractions;
 using FxLink.Abstractions.JobService;
 using FxLink.Configurators;
-using FxLink.Implementations.JobService.JobStateMachines.Events;
 using FxLink.Registries;
 using FxLink.Registries.Implementations;
 using FxLink.Serialization;
@@ -80,7 +81,7 @@ internal sealed class JobRunner(
                 await using var scope = serviceProvider.CreateAsyncScope();
                 var consumer = scope.ServiceProvider.GetRequiredKeyedService<IJobConsumer<TJob>>(typeof(TConsumer));
                 var job = JsonSerializer.Deserialize<TJob>(startJob.Properties,
-                    DistributedConfigurators.JsonSerializerOptions);
+                    MessagingConstants.JsonSerializerOptions);
                 var context = new JobConsumeContext<TJob>(startJob, job,
                     scope.ServiceProvider.GetRequiredService<IPublisher>(), running.Source.Token);
 

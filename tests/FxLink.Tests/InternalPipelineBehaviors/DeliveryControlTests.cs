@@ -14,14 +14,14 @@ public class DeliveryControlTests
     private static ConsumeContext<Payload> RetriedContext(string deliveryKind, int retryCount)
     {
         var headers = new HeaderBag();
-        headers.Set(DistributedConfigurators.Headers.RetryCountKey, retryCount);
-        headers.Set(DistributedConfigurators.Headers.DeliveryKindKey, deliveryKind);
+        headers.Set(MessagingConstants.Headers.RetryCountKey, retryCount);
+        headers.Set(MessagingConstants.Headers.DeliveryKindKey, deliveryKind);
         return new ConsumeContext<Payload>(new Payload("p"), headers, Id.New(), requesterId: null);
     }
 
     [Theory]
-    [InlineData(DistributedConfigurators.DeliveryKinds.Retry)]
-    [InlineData(DistributedConfigurators.DeliveryKinds.DeadLetter)]
+    [InlineData(MessagingConstants.DeliveryKinds.Retry)]
+    [InlineData(MessagingConstants.DeliveryKinds.DeadLetter)]
     public void Control_headers_do_not_reach_messages_derived_from_a_retried_delivery(string deliveryKind)
     {
         var context = RetriedContext(deliveryKind, retryCount: 2);
@@ -29,14 +29,14 @@ public class DeliveryControlTests
         context.CaptureDeliveryControl();
 
         var derived = new PublishContext(context);
-        derived.Headers.Get<string>(DistributedConfigurators.Headers.DeliveryKindKey).ShouldBeNull();
-        derived.Headers.Get<int>(DistributedConfigurators.Headers.RetryCountKey).ShouldBe(0);
+        derived.Headers.Get<string>(MessagingConstants.Headers.DeliveryKindKey).ShouldBeNull();
+        derived.Headers.Get<int>(MessagingConstants.Headers.RetryCountKey).ShouldBe(0);
     }
 
     [Fact]
     public void The_retry_count_is_still_available_to_the_retry_behaviors_after_capture()
     {
-        var context = RetriedContext(DistributedConfigurators.DeliveryKinds.Retry, retryCount: 2);
+        var context = RetriedContext(MessagingConstants.DeliveryKinds.Retry, retryCount: 2);
 
         context.CaptureDeliveryControl();
 
@@ -46,17 +46,17 @@ public class DeliveryControlTests
     [Fact]
     public void A_delayed_delivery_keeps_its_delay_kind_because_state_machines_read_it()
     {
-        var context = RetriedContext(DistributedConfigurators.DeliveryKinds.Delay, retryCount: 0);
+        var context = RetriedContext(MessagingConstants.DeliveryKinds.Delay, retryCount: 0);
 
         context.CaptureDeliveryControl();
 
-        context.Headers.Get<string>(DistributedConfigurators.Headers.DeliveryKindKey)
-            .ShouldBe(DistributedConfigurators.DeliveryKinds.Delay);
+        context.Headers.Get<string>(MessagingConstants.Headers.DeliveryKindKey)
+            .ShouldBe(MessagingConstants.DeliveryKinds.Delay);
     }
 
     [Fact]
     public void Without_a_capture_the_retry_count_falls_back_to_the_header()
     {
-        RetriedContext(DistributedConfigurators.DeliveryKinds.Retry, retryCount: 3).GetRetryCount().ShouldBe(3);
+        RetriedContext(MessagingConstants.DeliveryKinds.Retry, retryCount: 3).GetRetryCount().ShouldBe(3);
     }
 }

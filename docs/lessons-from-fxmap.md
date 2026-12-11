@@ -154,7 +154,7 @@ own answer) found it, and is now run for every transport.
 
 **FxLink:** `RabbitMqClientConnector.cs:103, 156` reads `args.Body.Span` inside `ProcessResponseMessageAsync(ea)` that is awaited by the
 handler, so the memory is still valid. Check that no path keeps `args.Body` (or a `ReadOnlyMemory` taken from it) after the handler returns,
-including `RabbitMqScheduleExchangeProvider` and the retry/dead-letter paths. The test: many concurrent requests/messages with different
+including `RabbitMqDelayMessageProvider` and the retry/dead-letter paths. The test: many concurrent requests/messages with different
 payloads, assert each result.
 
 ## 7. Dependencies with known vulnerabilities (commit `8d9de7b`)

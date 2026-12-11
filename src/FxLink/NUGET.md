@@ -2,7 +2,7 @@
 
 A distributed messaging framework for .NET: pub/sub, request/response, sagas, long-running jobs and reliable delivery, on the broker you already run.
 
-[**FxLink**](https://github.com/quyvu01/fx-link) · [**Full README**](https://github.com/quyvu01/fx-link/blob/master/README.md) · [**Samples**](https://github.com/quyvu01/fx-link/tree/master/tests)
+[**FxLink**](https://github.com/quyvu01/fx-link) · [**Full README**](https://github.com/quyvu01/fx-link/blob/master/README.md) · [**Samples**](https://github.com/quyvu01/fx-link/tree/master/samples)
 
 ---
 
@@ -173,8 +173,7 @@ await publisher.RetryJobAsync(jobId, token);
 
 A failed job is retried according to the job consumer's `ConsumerDefinition`; without one it is not retried.
 Consume `IJobStarted<TJob>`, `IJobCompleted<TJob>` or `Fault<TJob>` to react to a job
-(`IJobCompleted<TJob>` is in `FxLink.Implementations.JobService.JobStateMachines.Events`, `Fault<T>` in
-`FxLink.Faults`). A job can run more than once, for example when an instance loses its connection, so make its
+(they are in `FxLink.JobService`, `Fault<T>` in `FxLink.Faults`). A job can run more than once, for example when an instance loses its connection, so make its
 side effects idempotent.
 
 ## Sagas and routing slips

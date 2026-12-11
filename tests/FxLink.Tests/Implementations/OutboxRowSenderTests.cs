@@ -104,9 +104,9 @@ public class OutboxRowSenderTests
     {
         PartitionKey = partitionKey,
         MessageType = typeof(TMessage).AssemblyQualifiedName,
-        Payload = JsonSerializer.Serialize(message, DistributedConfigurators.JsonSerializerOptions),
+        Payload = JsonSerializer.Serialize(message, MessagingConstants.JsonSerializerOptions),
         SerializedHeaders = JsonSerializer.Serialize(headers ?? new HeaderBag(),
-            DistributedConfigurators.JsonSerializerOptions),
+            MessagingConstants.JsonSerializerOptions),
         DelayTime = TimeSpan.FromSeconds(5),
         TimeToLive = TimeSpan.FromMinutes(1),
         ScheduleToken = Guid.NewGuid(),
@@ -186,7 +186,7 @@ public class OutboxRowSenderTests
         {
             PartitionKey = Guid.NewGuid(),
             MessageType = "Not.A.Real.Type, NotAnAssembly",
-            Payload = JsonSerializer.Serialize(new Payload("a"), DistributedConfigurators.JsonSerializerOptions)
+            Payload = JsonSerializer.Serialize(new Payload("a"), MessagingConstants.JsonSerializerOptions)
         };
 
         await Should.ThrowAsync<InvalidOperationException>(() => new OutboxRowSender(provider).SendAsync(row));

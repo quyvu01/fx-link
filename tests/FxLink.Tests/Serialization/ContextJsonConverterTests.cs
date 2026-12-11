@@ -18,7 +18,7 @@ public class ContextJsonConverterTests
         context.DelayTime = TimeSpan.FromSeconds(30);
         var envelope = new Envelope<Payload>(new Payload("x"), context);
 
-        var json = JsonSerializer.Serialize(envelope, DistributedConfigurators.JsonSerializerOptions);
+        var json = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
         using var doc = JsonDocument.Parse(json);
         var contextElement = doc.RootElement.GetProperty("context");
 
@@ -32,10 +32,10 @@ public class ContextJsonConverterTests
     public void Envelope_deserialize_throws_because_IContext_is_write_only_on_the_wire()
     {
         var envelope = new Envelope<Payload>(new Payload("x"), PublishContext.New());
-        var json = JsonSerializer.Serialize(envelope, DistributedConfigurators.JsonSerializerOptions);
+        var json = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
 
         Should.Throw<NotSupportedException>(() =>
-            JsonSerializer.Deserialize<Envelope<Payload>>(json, DistributedConfigurators.JsonSerializerOptions));
+            JsonSerializer.Deserialize<Envelope<Payload>>(json, MessagingConstants.JsonSerializerOptions));
     }
 
     [Fact]
@@ -43,8 +43,8 @@ public class ContextJsonConverterTests
     {
         var original = (HostInfo)HostInfo.Current;
 
-        var json = JsonSerializer.Serialize(original, DistributedConfigurators.JsonSerializerOptions);
-        var roundTripped = JsonSerializer.Deserialize<HostInfo>(json, DistributedConfigurators.JsonSerializerOptions);
+        var json = JsonSerializer.Serialize(original, MessagingConstants.JsonSerializerOptions);
+        var roundTripped = JsonSerializer.Deserialize<HostInfo>(json, MessagingConstants.JsonSerializerOptions);
 
         // Regression guard: with `private init` accessors, JsonSerializer.Deserialize has no way to
         // set these — every field would silently come back null/0 regardless of what was sent.
@@ -61,9 +61,9 @@ public class ContextJsonConverterTests
         senderContext.TimeToLive = TimeSpan.FromSeconds(5);
         var envelope = new Envelope<Payload>(new Payload("x"), senderContext);
 
-        var json = JsonSerializer.Serialize(envelope, DistributedConfigurators.JsonSerializerOptions);
+        var json = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
         var received = JsonSerializer.Deserialize<ConsumerContextEnvelope<Payload>>(json,
-            DistributedConfigurators.JsonSerializerOptions);
+            MessagingConstants.JsonSerializerOptions);
 
         var consumerContext = new ConsumeContext<Payload>(received.Message, received.Context.Headers,
             received.Context.CorrelationId, received.Context.RequesterId,

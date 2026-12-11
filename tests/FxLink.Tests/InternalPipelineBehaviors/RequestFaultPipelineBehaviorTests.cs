@@ -17,8 +17,8 @@ public class RequestFaultPipelineBehaviorTests
     {
         var headers = new HeaderBag();
         if (isRequest)
-            headers.Set(DistributedConfigurators.Headers.RequestSemanticsKey,
-                DistributedConfigurators.RequestSemantics.RequestAsPublisher);
+            headers.Set(MessagingConstants.Headers.RequestSemanticsKey,
+                MessagingConstants.RequestSemantics.RequestAsPublisher);
         var context = new ConsumeContext<Payload>(new Payload("p"), headers, Id.New(), requesterId: null);
         context.SetPayload<IServiceProvider>(new ServiceCollection().BuildServiceProvider());
         return context;
