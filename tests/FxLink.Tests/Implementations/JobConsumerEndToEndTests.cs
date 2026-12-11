@@ -30,6 +30,9 @@ public class JobConsumerEndToEndTests
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<IStartJob> StartJob { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public ConcurrentQueue<ICancelRunningJob> CancelRequests { get; } = [];
+        public ConcurrentQueue<IJobAttemptCanceled> AttemptCancels { get; } = [];
     }
 
     private sealed class Checkpoint
@@ -105,7 +108,30 @@ public class JobConsumerEndToEndTests
         }
     }
 
-    private static async Task RunAsync(string mode, Func<IPublisher, Guid, Probe, Task> assert)
+    private sealed class RuntimeSpy(Probe probe)
+        : IConsumer<IStartJob>, IConsumer<ICancelRunningJob>, IConsumer<IJobAttemptCanceled>
+    {
+        public Task ConsumeAsync(IConsumeContext<IStartJob> context, CancellationToken token = default)
+        {
+            probe.StartJob.TrySetResult(context.Message);
+            return Task.CompletedTask;
+        }
+
+        public Task ConsumeAsync(IConsumeContext<ICancelRunningJob> context, CancellationToken token = default)
+        {
+            probe.CancelRequests.Enqueue(context.Message);
+            return Task.CompletedTask;
+        }
+
+        public Task ConsumeAsync(IConsumeContext<IJobAttemptCanceled> context, CancellationToken token = default)
+        {
+            probe.AttemptCancels.Enqueue(context.Message);
+            return Task.CompletedTask;
+        }
+    }
+
+    private static async Task RunAsync(string mode, Func<IPublisher, Guid, Probe, Task> assert,
+        TimeSpan? statusCheckInterval = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -117,8 +143,12 @@ public class JobConsumerEndToEndTests
             cfg.AddConsumerDefinition<TestJobConsumerDefinition>();
             cfg.AddConsumer<OutcomeConsumer>();
             cfg.AddConsumer<TypedConsumer>();
+            cfg.AddConsumer<RuntimeSpy>();
             var jobs = (IJobConsumerConfiguratorInternal)cfg.AddJobConsumerStateMachines(options =>
-                options.SlotWaitTime = TimeSpan.FromMilliseconds(300));
+                {
+                options.SlotWaitTime = TimeSpan.FromMilliseconds(300);
+                if (statusCheckInterval is { } interval) options.StatusCheckInterval = interval;
+            });
             jobs.JobStateMachineSetupCallback().InMemoryRepository();
         });
 
@@ -176,4 +206,49 @@ public class JobConsumerEndToEndTests
             await publisher.CancelJobAsync(jobId, "test");
             (await OutcomeOf(probe)).ShouldBe("canceled");
         });
+
+    [Fact]
+    public Task An_attempt_that_is_given_up_on_is_told_to_stop() =>
+        RunAsync("ok", async (publisher, _, probe) =>
+        {
+            // An attempt addressed to an instance that does not exist: nothing ever starts it.
+            var attemptId = Guid.NewGuid();
+            var instanceId = Guid.NewGuid();
+            await publisher.PublishAsync<IStartJobAttempt>(new
+            {
+                JobId = Guid.NewGuid(), AttemptId = attemptId, JobTypeId = Guid.NewGuid(), InstanceId = instanceId,
+                Properties = "{}"
+            });
+
+            await Polling(() => probe.CancelRequests.Any(x => x.AttemptId == attemptId));
+            var cancel = probe.CancelRequests.Single(x => x.AttemptId == attemptId);
+            cancel.InstanceId.ShouldBe(instanceId);
+            cancel.Reason.ShouldBe(JobCancellationReasons.Abandoned);
+        }, statusCheckInterval: TimeSpan.FromMilliseconds(500));
+
+    [Fact]
+    public Task An_abandoned_job_stops_without_reporting_a_cancellation() =>
+        RunAsync("wait", async (publisher, _, probe) =>
+        {
+            var start = await probe.StartJob.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await probe.Running.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            await publisher.PublishAsync<ICancelRunningJob>(new
+            {
+                start.JobId, start.AttemptId, start.InstanceId, Reason = JobCancellationReasons.Abandoned
+            });
+            await Task.Delay(1000);
+
+            probe.AttemptCancels.ShouldBeEmpty();
+        });
+
+    private static async Task Polling(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline) throw new TimeoutException("Condition was not met in time.");
+            await Task.Delay(50);
+        }
+    }
 }

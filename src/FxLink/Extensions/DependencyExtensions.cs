@@ -26,6 +26,7 @@ public static class DependencyExtensions
 
         services.AddSingleton(configurator.MessageKeys);
         services.AddSingleton<MessageTypeResolver>();
+        services.AddSingleton<ServiceInstanceIdentity>();
         services.AddScoped(typeof(IConsumerConnector<>), typeof(ConsumerConnector<>));
         services.AddTransient(typeof(PublisherPipelineBehaviorOrchestrator<>));
         services.AddTransient(typeof(ConsumerPipelineBehaviorOrchestrator<>));

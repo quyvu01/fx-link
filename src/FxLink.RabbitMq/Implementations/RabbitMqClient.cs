@@ -278,10 +278,20 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                     _ => new QueueConfiguration(consumerType.GetConsumerName(), false)
                 };
 
+                // A queue per instance for messages that name an instance. As in MassTransit it is temporary:
+                // the next start has a new id, so nothing could ever read this one again.
+                var perInstance = typeof(IInstanceConsumer).IsAssignableFrom(consumerType);
+                if (perInstance)
+                {
+                    var instanceId = serviceProvider.GetRequiredService<ServiceInstanceIdentity>().Id;
+                    (queueName, autoDelete) = ($"{queueName}.{instanceId:N}", true);
+                }
+
+                var durable = _rabbitMqConfiguration.Durable && !perInstance;
                 var deadLetterQueue = queueName.DeadLetterQueueName();
                 // A temporary endpoint (auto-delete and not durable) belongs to this instance alone, as in
                 // MassTransit. RabbitMQ 4 no longer allows a transient queue that is not exclusive.
-                var exclusive = autoDelete && !_rabbitMqConfiguration.Durable;
+                var exclusive = autoDelete && !durable;
 
                 await DeclareTopologyAsync();
 
@@ -363,12 +373,12 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                     await using var declareChannel = await _connection
                         .CreateChannelAsync(cancellationToken: cancellationToken);
 
-                    await declareChannel.QueueDeclareAsync(queue: queueName, durable: _rabbitMqConfiguration.Durable,
+                    await declareChannel.QueueDeclareAsync(queue: queueName, durable: durable,
                         exclusive: exclusive,
                         autoDelete: autoDelete, cancellationToken: cancellationToken);
 
                     await declareChannel.QueueDeclareAsync(queue: deadLetterQueue,
-                        durable: _rabbitMqConfiguration.Durable, exclusive: exclusive,
+                        durable: durable, exclusive: exclusive,
                         autoDelete: autoDelete, cancellationToken: cancellationToken);
 
                     foreach (var messageType in messageTypes)
@@ -390,7 +400,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                             durable: _rabbitMqConfiguration.Durable, cancellationToken: cancellationToken);
 
                         var retryQueue = queueName.RetryConsumerName(messageType);
-                        await declareChannel.QueueDeclareAsync(retryQueue, durable: _rabbitMqConfiguration.Durable,
+                        await declareChannel.QueueDeclareAsync(retryQueue, durable: durable,
                             exclusive: exclusive,
                             autoDelete: autoDelete, arguments: new Dictionary<string, object>
                             {

@@ -78,4 +78,7 @@ public static class JobCancellationReasons
     public const string Shutdown = "Shutdown";
 
     public const string CancellationRequested = "CancellationRequested";
+
+    /// <summary>The attempt was given up on (it stopped answering); the instance stops it without reporting.</summary>
+    public const string Abandoned = "Abandoned";
 }

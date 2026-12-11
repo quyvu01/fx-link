@@ -64,6 +64,7 @@ internal sealed class JobAttemptStateMachine : StateMachine<JobAttemptStateMachi
             Ignore(AttemptStatus),
             When(StatusCheckRequested.Received)
                 .Publish<IJobAttemptFaulted>(ctx => TimedOut(ctx.Instance, "The job service did not start the job"))
+                .Publish<ICancelRunningJob>(ctx => Abandon(ctx.Instance))
                 .Complete());
 
         During(Running,
@@ -86,6 +87,7 @@ internal sealed class JobAttemptStateMachine : StateMachine<JobAttemptStateMachi
             Ignore(AttemptStarted),
             When(StatusCheckRequested.Received)
                 .Publish<IJobAttemptFaulted>(ctx => TimedOut(ctx.Instance, "The job status check timed out"))
+                .Publish<ICancelRunningJob>(ctx => Abandon(ctx.Instance))
                 .Complete());
 
         // Any other status means the instance is done with the job and reports the outcome itself.
@@ -119,6 +121,15 @@ internal sealed class JobAttemptStateMachine : StateMachine<JobAttemptStateMachi
     private static object CheckStatus(
         IStateMachineContext<JobAttemptStateMachineInstance, IJobStatusCheckRequested> ctx) =>
         new { ctx.Instance.JobId, AttemptId = ctx.Instance.CorrelationId, ctx.Instance.InstanceId };
+
+    // The instance may only be unreachable, not dead: ask it to stop, so the retry does not run alongside it.
+    private static object Abandon(JobAttemptStateMachineInstance instance) => new
+    {
+        instance.JobId,
+        AttemptId = instance.CorrelationId,
+        instance.InstanceId,
+        Reason = JobCancellationReasons.Abandoned
+    };
 
     private object TimedOut(JobAttemptStateMachineInstance instance, string reason) => new
     {

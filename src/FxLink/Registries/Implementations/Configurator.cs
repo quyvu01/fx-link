@@ -11,7 +11,6 @@ using FxLink.InternalPipelineBehaviors;
 using FxLink.Supervision;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 
 namespace FxLink.Registries.Implementations;
 
@@ -171,6 +170,11 @@ internal class Configurator(IServiceCollection services) : IConfigurator
 
     private void AddRuntimeConsumer(Type messageType, Type consumerType)
     {
+        ArgumentNullException.ThrowIfNull(messageType);
+        ArgumentNullException.ThrowIfNull(consumerType);
+        if (typeof(IInstanceConsumer).IsAssignableFrom(consumerType))
+            AddConsumerTypeDefinition(typeof(InstanceConsumerDefinition<>).MakeGenericType(consumerType));
+
         Services.TryAddEnumerable(new ServiceDescriptor(serviceType: typeof(IConsumer<>).MakeGenericType(messageType),
             serviceKey: consumerType, implementationType: consumerType, ServiceLifetime.Scoped));
         MessageKeys.AddMessageKey(messageType, consumerType);

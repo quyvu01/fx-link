@@ -7,7 +7,6 @@ using FxLink.Implementations.JobService.JobStateMachines.Events;
 using FxLink.Registries;
 using FxLink.Registries.Implementations;
 using FxLink.Serialization;
-using FxLink.Statics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -17,12 +16,15 @@ namespace FxLink.Implementations.JobService;
 /// Runs jobs in the background of this service instance. A job outlives the StartJob delivery that
 /// started it, so it gets its own DI scope and reports its outcome with messages instead of the ack.
 /// </summary>
-internal sealed class JobRunner(IServiceProvider serviceProvider, ILogger<JobRunner> logger = null)
+internal sealed class JobRunner(
+    IServiceProvider serviceProvider,
+    ServiceInstanceIdentity identity,
+    ILogger<JobRunner> logger = null)
 {
     private readonly ConcurrentDictionary<Guid, RunningJob> _jobs = [];
     private volatile bool _stopping;
 
-    public Guid InstanceId { get; } = Id.New();
+    public Guid InstanceId => identity.Id;
 
     public IJobConsumerConfigurator Settings { get; } =
         serviceProvider.GetService<IJobConsumerConfigurator>() ?? new JobConsumerConfigurator();
@@ -91,8 +93,10 @@ internal sealed class JobRunner(IServiceProvider serviceProvider, ILogger<JobRun
             }
             catch (OperationCanceledException) when (running.CancellationReason is not null)
             {
-                await PublishAsync<IJobAttemptCanceled>(new
-                    { startJob.JobId, startJob.AttemptId, Reason = running.CancellationReason });
+                // An abandoned attempt was already reported as faulted; saying "canceled" now could overtake that.
+                if (running.CancellationReason != JobCancellationReasons.Abandoned)
+                    await PublishAsync<IJobAttemptCanceled>(new
+                        { startJob.JobId, startJob.AttemptId, Reason = running.CancellationReason });
             }
             catch (Exception exception)
             {

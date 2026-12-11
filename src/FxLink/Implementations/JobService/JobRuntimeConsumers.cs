@@ -2,31 +2,27 @@ using FxLink.Abstractions;
 using FxLink.Abstractions.JobService;
 using FxLink.Contexts;
 using FxLink.Implementations.JobService.JobStateMachines.Events;
-using Microsoft.Extensions.Logging;
 
 namespace FxLink.Implementations.JobService;
 
-// Known limitation: these messages are published, not sent to one instance. With more than one instance
-// per job type they can reach an instance other than InstanceId, which has to drop them.
+// These messages name an instance. Every instance has its own queue for them (IInstanceConsumer), receives
+// each message and ignores the ones that are for another instance.
 
-internal sealed class StartJobConsumer<TConsumer, TJob>(
-    JobRunner runner,
-    ILogger<StartJobConsumer<TConsumer, TJob>> logger = null)
-    : IConsumer<IStartJob> where TConsumer : IJobConsumer<TJob> where TJob : class
+internal sealed class StartJobConsumer<TConsumer, TJob>(JobRunner runner)
+    : IConsumer<IStartJob>, IInstanceConsumer where TConsumer : IJobConsumer<TJob> where TJob : class
 {
     public Task ConsumeAsync(IConsumeContext<IStartJob> context, CancellationToken token = default)
     {
         var message = context.Message;
-        if (message.JobTypeId != JobTypeIds.Of(typeof(TJob))) return Task.CompletedTask;
-        if (message.InstanceId == runner.InstanceId) return runner.StartAsync<TConsumer, TJob>(message);
+        if (message.JobTypeId != JobTypeIds.Of(typeof(TJob)) || message.InstanceId != runner.InstanceId)
+            return Task.CompletedTask;
 
-        logger?.LogWarning("Job {JobId} is assigned to instance {InstanceId}, not this one", message.JobId,
-            message.InstanceId);
-        return Task.CompletedTask;
+        return runner.StartAsync<TConsumer, TJob>(message);
     }
 }
 
-internal sealed class CheckJobAttemptStatusConsumer(JobRunner runner) : IConsumer<ICheckJobAttemptStatus>
+internal sealed class CheckJobAttemptStatusConsumer(JobRunner runner)
+    : IConsumer<ICheckJobAttemptStatus>, IInstanceConsumer
 {
     public Task ConsumeAsync(IConsumeContext<ICheckJobAttemptStatus> context, CancellationToken token = default)
     {
@@ -40,7 +36,8 @@ internal sealed class CheckJobAttemptStatusConsumer(JobRunner runner) : IConsume
     }
 }
 
-internal sealed class CancelRunningJobConsumer(JobRunner runner) : IConsumer<ICancelRunningJob>
+internal sealed class CancelRunningJobConsumer(JobRunner runner)
+    : IConsumer<ICancelRunningJob>, IInstanceConsumer
 {
     public Task ConsumeAsync(IConsumeContext<ICancelRunningJob> context, CancellationToken token = default)
     {
