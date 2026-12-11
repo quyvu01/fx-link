@@ -59,13 +59,13 @@ builder.Services.AddFxLink(opts =>
 
     opts.AddJobConsumerStateMachines(options =>
         {
-            options.SlotWaitTime = TimeSpan.FromSeconds(5); // chờ bao lâu rồi xin slot lại
-            options.StatusCheckInterval = TimeSpan.FromSeconds(30); // kiểm tra job đang chạy còn sống không
-            options.HeartbeatTimeout = TimeSpan.FromMinutes(1); // loại instance không còn heartbeat
-            options.SuspectJobRetryCount = 3; // retry job "mất tích" (instance chết)
+            options.SlotWaitTime = TimeSpan.FromSeconds(5);
+            options.StatusCheckInterval = TimeSpan.FromSeconds(30);
+            options.HeartbeatTimeout = TimeSpan.FromMinutes(1);
+            options.SuspectJobRetryCount = 3;
             options.SuspectJobRetryDelay = TimeSpan.FromSeconds(10);
-            options.ConcurrentMessageLimit = 1; // SQLite chỉ có một writer; DB khác thì tăng lên
-            options.FinalizeCompleted = false; // false: giữ job đã xong trong DB để truy vấn
+            options.ConcurrentMessageLimit = 1;
+            options.FinalizeCompleted = true;
         })
         .EntityFrameworkRepository(cfg =>
         {

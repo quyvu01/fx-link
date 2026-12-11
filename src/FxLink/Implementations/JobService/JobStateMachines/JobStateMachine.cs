@@ -330,7 +330,6 @@ internal sealed class JobStateMachine : StateMachine<JobStateMachineInstance>
         During(Succeeded, Faulted, Canceled,
             When(FinalizeJob).Complete());
 
-        // As MassTransit does: the job is removed when its own completion notification comes back.
         During(Succeeded,
             When(JobCompleted).If(_ => _settings.FinalizeCompleted, remove => remove.Complete()));
 
