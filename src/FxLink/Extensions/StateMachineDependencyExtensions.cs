@@ -2,6 +2,7 @@ using FxLink.Registries;
 using FxLink.Abstractions.StateMachine;
 using FxLink.Implementations.StateMachines;
 using FxLink.Registries.Implementations;
+using FxLink.StateMachines;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace FxLink.Extensions;
@@ -17,5 +18,6 @@ public static class StateMachineDependencyExtensions
             .ForEach(mk => mk.Value
                 .ForEach(v => messageKeys.AddMessageKey(mk.Key, v)));
         configurator.Services.AddSingleton(typeof(IStateMachineRequester<>), typeof(StateMachineRequester<>));
+        configurator.Services.AddScoped(typeof(IStateMachineObserver<>), typeof(StateMachineObserver<>));
     }
 }

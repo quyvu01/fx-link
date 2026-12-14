@@ -173,8 +173,8 @@ internal sealed class EventOperator<TInstance, TMessage>(IEvent<TMessage> @event
         {
             var message = await messageFactoryAsync.Invoke(context, ct);
             var consumerContext = new ConsumeContext<TMessage>
-                (context.Message, context.Headers, context.CorrelationId, context.RequesterId,
-                    messageId: context.MessageId);
+            (context.Message, context.Headers, context.CorrelationId, context.RequesterId,
+                messageId: context.MessageId);
             await consumerContext.ResponseAsync(message, ct);
         }
     }

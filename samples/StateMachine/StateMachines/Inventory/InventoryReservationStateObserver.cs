@@ -7,7 +7,8 @@ public class InventoryReservationStateObserver(ILogger<InventoryReservationState
     : IStateObserver<InventoryReservationInstance>
 {
     public Task StateChangeAsync(IStateMachineContext<InventoryReservationInstance> context, IState currentState,
-        IState previousState)
+        IState previousState,
+        CancellationToken token = default)
     {
         logger.LogInformation("[StateObserver] InventoryReservation {OrderId}: {Previous} -> {Current}",
             context.Instance.CorrelationId, previousState?.Name, currentState.Name);

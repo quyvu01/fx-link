@@ -126,13 +126,11 @@ public sealed class InventoryReservationStateMachine : StateMachine<InventoryRes
             })
             .Schedule(InventorySchedule, x => new InventorySchedule { OrderId = x.Message.OrderId })
             .TransitionTo(Reserved)
-            // If (sync, no else branch) - just an extra side effect, flow continues either way.
             .If(ctx => ctx.Message.Quantity > 100,
                 s => s.Then(c => logger.LogInformation("Bulk reservation: {@Quantity}", c.Message.Quantity)))
         );
 
-        During(Reserved,
-            When(ReleaseInventoryEvent)
+        During(Reserved, When(ReleaseInventoryEvent)
                 .Then(ctx => logger.LogInformation("Releasing reservation: {@Message}", ctx.Message))
                 .IfElse(ctx => ctx.Message.Quantity >= ctx.Instance.Quantity,
                     full => full

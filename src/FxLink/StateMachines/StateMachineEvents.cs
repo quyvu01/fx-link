@@ -5,6 +5,7 @@ using FxLink.Extensions;
 using FxLink.Faults;
 using FxLink.Abstractions.StateMachine;
 using FxLink.Abstractions.StateMachine.Workflows;
+using FxLink.Entities;
 using FxLink.Exceptions;
 using FxLink.Registries;
 using FxLink.Registries.Implementations;
@@ -51,10 +52,8 @@ public abstract partial class StateMachine<TInstance>
         {
             if (!iface.IsGenericType) continue;
             var genericDefinition = iface.GetGenericTypeDefinition();
-            if (genericDefinition == typeof(IRequest<,>))
-                map[iface.GetGenericArguments()[1]] = CompletedSuffix;
-            else if (genericDefinition == typeof(ISchedule<>))
-                map[iface.GetGenericArguments()[0]] = ReceivedSuffix;
+            if (genericDefinition == typeof(IRequest<,>)) map[iface.GetGenericArguments()[1]] = CompletedSuffix;
+            else if (genericDefinition == typeof(ISchedule<>)) map[iface.GetGenericArguments()[0]] = ReceivedSuffix;
         }
 
         return map;
@@ -106,6 +105,7 @@ public abstract partial class StateMachine<TInstance>
         await using var scope = await machineInstanceRepository.BeginScopeAsync(correlationId, token: token);
 
         var instance = await machineInstanceRepository.GetInstanceAsync(predicate, token);
+        var previousState = instance?.State;
         if (instance is null)
         {
             if (isMessageDelaying) return; // Completed?
@@ -126,6 +126,7 @@ public abstract partial class StateMachine<TInstance>
             var correlationIdSelector = configurator.CorrelationSelector;
             var newCorrelationId = correlationIdSelector.Compile().Invoke(context);
             instance = await machineInstanceRepository.CreateInstanceAsync(newCorrelationId, token);
+            previousState = instance.State;
         }
 
         var eventOperator = statesWithOperators
@@ -149,6 +150,9 @@ public abstract partial class StateMachine<TInstance>
         stateMachineContext.SetPayload(services);
         stateMachineContext.SetPayload(context.GetPayload<ConsumerContextWrapped>());
         await eventOperator.ExecuteAsync(stateMachineContext, token);
+        var currentState = instance.State;
+        var stateBag = new StateMachineStateBag<TInstance>(stateMachineContext, currentState, previousState);
+        context.SetPayload(stateBag);
         if (_removeInstanceWhenCompleted && instance.State == Completed.Name)
             await machineInstanceRepository.RemoveInstanceAsync(instance, token);
         await machineInstanceRepository.SaveInstanceAsync(token);
