@@ -64,6 +64,7 @@ builder.Services.AddFxLink(opts =>
 
         c.Of<InventoryReservationStateMachine>(cfg =>
         {
+            
             cfg.EntityFrameworkRepository(config =>
             {
                 config.SetIsolationLevel(IsolationLevel.ReadCommitted);

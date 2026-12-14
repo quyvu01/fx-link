@@ -14,4 +14,9 @@ internal sealed class StateMachineSetup(IServiceCollection services, Type stateM
         services.AddSingleton(typeof(IStateMachineInstanceRepository<>),
             typeof(StateMachineInstanceInMemoryRepository<>));
     }
+
+    public void ConnectStateObserver<TStateObserver>() where TStateObserver : IStateObserver
+    {
+        var stateObserverType = typeof(TStateObserver);
+    }
 }
