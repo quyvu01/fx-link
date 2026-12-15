@@ -63,6 +63,19 @@ public abstract partial class StateMachine<TInstance>
     public async Task RaiseEventAsync<TMessage>(IConsumeContext<TMessage> context, CancellationToken token = default)
         where TMessage : class
     {
+        await HandleEventAsync(context, token);
+        if (context.TryGetPayload<StateMachineStateBag<TInstance>>(out var stateBag))
+        {
+            var observer = context.GetPayload<IServiceProvider>()
+                .GetRequiredService<IStateMachineObserver<TInstance>>();
+            if (stateBag.CurrentState != stateBag.PreviousState)
+                await observer.StateChangedAsync(stateBag, token);
+        }
+    }
+
+    private async Task HandleEventAsync<TMessage>(IConsumeContext<TMessage> context,
+        CancellationToken token) where TMessage : class
+    {
         var @event = new Event<TMessage>();
         // Here, we will resolve the activity
         if (context.Headers.Get<string>(MessagingConstants.Headers.MessageRoutingKey) is { Length: > 0 } rootName)

@@ -11,13 +11,10 @@ using FxLink.Registries.Implementations;
 namespace FxLink.StateMachines;
 
 public abstract partial class StateMachine<TInstance> :
-    IStateMachineInternal,
     IStateMachine where TInstance : IStateMachineInstance
 {
     public IState Initial { get; } = new State(nameof(Initial));
     public IState Completed { get; } = new State(nameof(Completed));
-    public Type InstanceType => typeof(TInstance);
-
     public IState[] States => [.. _states];
     private readonly HashSet<IState> _states = [];
 

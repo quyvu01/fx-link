@@ -75,5 +75,18 @@ internal sealed class JobConsumeContext<TJob>(
         ? (T)payload
         : throw new FxLinkException.ContextPayloadNotFound(typeof(T));
 
+    public bool TryGetPayload<T>(out T payload)
+    {
+        payload = default;
+        if (!_payloads.TryGetValue(typeof(T), out var contextPayload))
+        {
+            return false;
+        }
+
+        payload = (T)contextPayload;
+        return true;
+    }
+
+
     public void SetPayload<T>(T payload) => _payloads[typeof(T)] = payload;
 }
