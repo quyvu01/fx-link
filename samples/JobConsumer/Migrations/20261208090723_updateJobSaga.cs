@@ -2,7 +2,7 @@
 
 #nullable disable
 
-namespace JobConsumerTest.Migrations
+namespace JobConsumer.Migrations
 {
     /// <inheritdoc />
     public partial class updateJobSaga : Migration

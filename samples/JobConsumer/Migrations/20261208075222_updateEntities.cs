@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace JobConsumerTest.Migrations
+namespace JobConsumer.Migrations
 {
     /// <inheritdoc />
     public partial class updateEntities : Migration

@@ -64,6 +64,7 @@ public static class DependencyExtensions
             .Of(typeof(RetryPipelineBehavior<>))
             // Must stay right after Retry (= inside it): absorbs failing request messages so Retry never sees them.
             .Of(typeof(RequestFaultPipelineBehavior<>))
+            .Of(typeof(ConsumeObserverPipelineBehavior<>))
         );
 
         return new DistributedConfigurator(services);

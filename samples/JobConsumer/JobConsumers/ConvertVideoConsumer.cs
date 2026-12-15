@@ -1,7 +1,7 @@
 using FxLink.Abstractions.JobService;
 using FxLink.Contexts;
 
-namespace JobConsumerTest.JobConsumers;
+namespace JobConsumer.JobConsumers;
 
 public sealed class ConvertVideoConsumer(ILogger<ConvertVideoConsumer> logger) : IJobConsumer<IConvertVideoRequest>
 {

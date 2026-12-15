@@ -1,7 +1,7 @@
 using FxLink.EntityFramework.Extensions;
 using Microsoft.EntityFrameworkCore;
 
-namespace JobConsumerTest.DbContexts;
+namespace JobConsumer.DbContexts;
 
 public class JobConsumerDbContext(DbContextOptions<JobConsumerDbContext> options) : DbContext(options)
 {

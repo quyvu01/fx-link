@@ -440,7 +440,7 @@ dotnet test tests/FxLink.Nats.Tests/FxLink.Nats.Tests.csproj
 
 `global.json` pins the .NET 10 SDK; the libraries multi-target .NET 8, 9 and 10. The transport tests that
 need a live broker are not part of the automated suites — the sample apps under `samples/` (`Order`,
-`Payment`, `StateMachine`, `JobConsumerTest`) are runnable end-to-end demos.
+`Payment`, `StateMachine`, `JobConsumer`) are runnable end-to-end demos.
 
 ## Contributing
 

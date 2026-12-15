@@ -20,9 +20,10 @@
   </Folder>
   <Folder Name="/Samples/">
     <Project Path="samples/Contracts/Contracts.csproj" />
-    <Project Path="samples/JobConsumerTest/JobConsumerTest.csproj" />
+    <Project Path="samples/Observers/Observers.csproj" />
     <Project Path="samples/Order/Order.csproj" />
     <Project Path="samples/Payment/Payment.csproj" />
     <Project Path="samples/StateMachine/StateMachine.csproj" />
+    <Project Path="samples\JobConsumer\JobConsumer.csproj" />
   </Folder>
 </Solution>

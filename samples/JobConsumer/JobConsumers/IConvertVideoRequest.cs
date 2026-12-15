@@ -1,4 +1,4 @@
-namespace JobConsumerTest.JobConsumers;
+namespace JobConsumer.JobConsumers;
 
 public interface IConvertVideoRequest
 {

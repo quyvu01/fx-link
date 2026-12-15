@@ -2,6 +2,7 @@ using System.Reflection;
 using FxLink.Abstractions;
 using FxLink.Registries;
 using FxLink.Registries.Implementations;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace FxLink.Extensions;
 
@@ -19,6 +20,11 @@ public static class ConsumerRegistrationExtensions
         public void AddConsumersFromAssemblies(params Assembly[] assemblies)
         {
             foreach (var assembly in assemblies) configurator.AddConsumersFromAssemblies(assembly);
+        }
+
+        public void AddConsumeObserver<TConsumeObserver>() where TConsumeObserver : IConsumeObserver
+        {
+            configurator.Services.TryAddScoped(typeof(IConsumeObserver), typeof(TConsumeObserver));
         }
     }
 }
