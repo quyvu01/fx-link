@@ -2,7 +2,7 @@
 
 name: Build FxLink and Publish
 env:
-  VERSION: 3.0.0
+  VERSION: 3.1.0
 
 on:
   push:
