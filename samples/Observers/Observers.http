@@ -1,6 +1,6 @@
 @Observers_HostAddress = http://localhost:5192
 
-GET {{Observers_HostAddress}}/weatherforecast/
+POST {{Observers_HostAddress}}/submit
 Accept: application/json
 
 ###

@@ -2,6 +2,7 @@ using System.Reflection;
 using FxLink.Abstractions;
 using FxLink.Registries;
 using FxLink.Registries.Implementations;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace FxLink.Extensions;
@@ -24,7 +25,8 @@ public static class ConsumerRegistrationExtensions
 
         public void AddConsumeObserver<TConsumeObserver>() where TConsumeObserver : IConsumeObserver
         {
-            configurator.Services.TryAddScoped(typeof(IConsumeObserver), typeof(TConsumeObserver));
+            configurator.Services.TryAddEnumerable(
+                ServiceDescriptor.Scoped(typeof(IConsumeObserver), typeof(TConsumeObserver)));
         }
     }
 }
