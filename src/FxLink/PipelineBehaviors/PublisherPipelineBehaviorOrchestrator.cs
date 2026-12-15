@@ -24,9 +24,10 @@ internal sealed class PublisherPipelineBehaviorOrchestrator<TMessage>(IServicePr
         var pipelineBehaviors = serviceProvider
             .GetServices<IPublisherPipelineBehavior<TMessage>>();
         if (exclude is not null) pipelineBehaviors = pipelineBehaviors.Where(b => !exclude(b));
+        var publishContext = new InternalPublishContext<TMessage>(context, message);
         var func = pipelineBehaviors.Reverse()
             .Aggregate((PublisherHandlerDelegate)SendAsync,
-                (acc, next) => ct => next.PublishAsync(message, context, acc, ct));
+                (acc, next) => ct => next.PublishAsync(publishContext, acc, ct));
         await func.Invoke(token);
         return;
 

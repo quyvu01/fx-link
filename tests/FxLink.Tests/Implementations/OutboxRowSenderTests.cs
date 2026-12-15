@@ -47,7 +47,7 @@ public class OutboxRowSenderTests
     {
         public bool WasInvoked { get; private set; }
 
-        public Task PublishAsync(TMessage message, IPublishContext context, PublisherHandlerDelegate next,
+        public Task PublishAsync(IPublishContext<TMessage> context, PublisherHandlerDelegate next,
             CancellationToken token = default)
         {
             WasInvoked = true;

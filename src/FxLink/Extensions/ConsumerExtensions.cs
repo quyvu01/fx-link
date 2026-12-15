@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace FxLink.Extensions;
 
-public static class ConsumerRegistrationExtensions
+public static class ConsumerExtensions
 {
     extension(IConfigurator configurator)
     {

@@ -24,6 +24,12 @@ public static class DependencyExtensions
 
         options.Invoke(configurator);
 
+        // Registered after the caller's options so it runs inside every behavior they add, the Outbox included:
+        // observers then see a message when it is really sent, not when it is only stored in the outbox.
+        configurator.AddPublisherPipelineBehaviors(c => c
+            .Of(typeof(PublishObserverPipelineBehavior<>))
+        );
+
         services.AddSingleton(configurator.MessageKeys);
         services.AddSingleton<MessageTypeResolver>();
         services.AddSingleton<ServiceInstanceIdentity>();

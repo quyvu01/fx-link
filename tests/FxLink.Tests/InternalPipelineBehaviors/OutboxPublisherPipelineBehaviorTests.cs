@@ -71,6 +71,9 @@ public class OutboxPublisherPipelineBehaviorTests
             RequesterId = Guid.NewGuid()
         };
 
+    private static InternalPublishContext<T> Wrap<T>(T message, PublishContext context) where T : class =>
+        new(context, message);
+
     [Fact]
     public async Task Passes_through_to_next_when_no_outbox_store_resolves()
     {
@@ -78,7 +81,7 @@ public class OutboxPublisherPipelineBehaviorTests
         var behavior = new OutboxPublisherPipelineBehavior<Payload>(resolver);
         var nextCalled = false;
 
-        await behavior.PublishAsync(new Payload("a"), ContextFor(Guid.NewGuid()), _ =>
+        await behavior.PublishAsync(Wrap(new Payload("a"), ContextFor(Guid.NewGuid())), _ =>
         {
             nextCalled = true;
             return Task.CompletedTask;
@@ -95,7 +98,7 @@ public class OutboxPublisherPipelineBehaviorTests
         var behavior = new OutboxPublisherPipelineBehavior<Payload>(resolver);
         var nextCalled = false;
 
-        await behavior.PublishAsync(new Payload("a"), ContextFor(Guid.NewGuid()), _ =>
+        await behavior.PublishAsync(Wrap(new Payload("a"), ContextFor(Guid.NewGuid())), _ =>
         {
             nextCalled = true;
             return Task.CompletedTask;
@@ -114,7 +117,7 @@ public class OutboxPublisherPipelineBehaviorTests
         var correlationId = Guid.NewGuid();
         var context = ContextFor(correlationId);
 
-        await behavior.PublishAsync(new Payload("a"), context, _ => Task.CompletedTask);
+        await behavior.PublishAsync(Wrap(new Payload("a"), context), _ => Task.CompletedTask);
 
         var enqueued = store.Enqueued.Single();
         enqueued.PartitionKey.ShouldBe(correlationId);
@@ -132,7 +135,7 @@ public class OutboxPublisherPipelineBehaviorTests
         var resolver = new FakeOutboxStoreResolver<Payload>(store);
         var behavior = new OutboxPublisherPipelineBehavior<Payload>(resolver);
 
-        await behavior.PublishAsync(new Payload("hello"), ContextFor(Guid.NewGuid()), _ => Task.CompletedTask);
+        await behavior.PublishAsync(Wrap(new Payload("hello"), ContextFor(Guid.NewGuid())), _ => Task.CompletedTask);
 
         var roundTripped = JsonSerializer.Deserialize<Payload>(store.Enqueued.Single().Payload,
             MessagingConstants.JsonSerializerOptions);
@@ -148,7 +151,7 @@ public class OutboxPublisherPipelineBehaviorTests
         var behavior = new OutboxPublisherPipelineBehavior<IStockCreatedContract>(resolver);
         IStockCreatedContract message = new StockCreated { Name = "Widget", Code = "W-1" };
 
-        await behavior.PublishAsync(message, ContextFor(Guid.NewGuid()), _ => Task.CompletedTask);
+        await behavior.PublishAsync(Wrap(message, ContextFor(Guid.NewGuid())), _ => Task.CompletedTask);
 
         var enqueued = store.Enqueued.Single();
         enqueued.MessageType.ShouldBe(typeof(IStockCreatedContract).AssemblyQualifiedName);
@@ -169,7 +172,7 @@ public class OutboxPublisherPipelineBehaviorTests
         headers.Set("token", "abc-123");
         var context = ContextFor(Guid.NewGuid(), headers);
 
-        await behavior.PublishAsync(new Payload("a"), context, _ => Task.CompletedTask);
+        await behavior.PublishAsync(Wrap(new Payload("a"), context), _ => Task.CompletedTask);
 
         var roundTripped = JsonSerializer.Deserialize<IHeaders>(store.Enqueued.Single().SerializedHeaders,
             MessagingConstants.JsonSerializerOptions);
@@ -184,7 +187,7 @@ public class OutboxPublisherPipelineBehaviorTests
         var behavior = new OutboxPublisherPipelineBehavior<Payload>(resolver);
         using var cts = new CancellationTokenSource();
 
-        await behavior.PublishAsync(new Payload("a"), ContextFor(Guid.NewGuid()), _ => Task.CompletedTask, cts.Token);
+        await behavior.PublishAsync(Wrap(new Payload("a"), ContextFor(Guid.NewGuid())), _ => Task.CompletedTask, cts.Token);
 
         store.LastToken.ShouldBe(cts.Token);
     }

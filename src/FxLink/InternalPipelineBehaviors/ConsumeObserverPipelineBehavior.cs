@@ -33,12 +33,9 @@ internal sealed class ConsumeObserverPipelineBehavior<TMessage>(
             throw;
         }
 
-        // Outside the try: a message that was consumed must never be reported, or retried, as a fault.
         await NotifyAsync(observers, observer => observer.PostConsumeAsync(context, token));
     }
 
-    // An observer only watches, so its failure must not change the outcome of the consume or skip the others.
-    // One at a time: observers are scoped and may share a DbContext, which does not allow concurrent use.
     private async Task NotifyAsync(IConsumeObserver[] observers, Func<IConsumeObserver, Task> notify)
     {
         foreach (var observer in observers)

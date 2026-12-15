@@ -10,7 +10,7 @@ namespace FxLink.InternalPipelineBehaviors;
 internal sealed class OutboxPublisherPipelineBehavior<TMessage>(IOutboxStoreResolver<TMessage> storeResolver)
     : IPublisherPipelineBehavior<TMessage> where TMessage : class
 {
-    public async Task PublishAsync(TMessage message, IPublishContext context, PublisherHandlerDelegate next,
+    public async Task PublishAsync(IPublishContext<TMessage> context, PublisherHandlerDelegate next,
         CancellationToken token = default)
     {
         var store = storeResolver.GetOutboxStore();
@@ -21,6 +21,7 @@ internal sealed class OutboxPublisherPipelineBehavior<TMessage>(IOutboxStoreReso
         }
 
         var serializeOptions = MessagingConstants.JsonSerializerOptions;
+        var message = context.Message;
         var outboxMessage = new OutboxMessage
         {
             PartitionKey = context.CorrelationId,

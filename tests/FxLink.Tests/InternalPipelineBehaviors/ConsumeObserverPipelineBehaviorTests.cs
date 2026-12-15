@@ -80,10 +80,10 @@ public class ConsumeObserverPipelineBehaviorTests
 
     private class NoopObserver : IConsumeObserver
     {
-        public Task PreConsumeAsync<T>(IConsumeContext<T> context, CancellationToken token = default)
+        public virtual Task PreConsumeAsync<T>(IConsumeContext<T> context, CancellationToken token = default)
             where T : class => Task.CompletedTask;
 
-        public Task PostConsumeAsync<T>(IConsumeContext<T> context, CancellationToken token = default)
+        public virtual Task PostConsumeAsync<T>(IConsumeContext<T> context, CancellationToken token = default)
             where T : class => Task.CompletedTask;
 
         public Task ConsumeFaultAsync<T>(IConsumeContext<T> context, Exception exception,
@@ -93,6 +93,91 @@ public class ConsumeObserverPipelineBehaviorTests
     private sealed class FirstObserver : NoopObserver;
 
     private sealed class SecondObserver : NoopObserver;
+
+    public sealed class Recorder
+    {
+        public List<string> Calls { get; } = [];
+        public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private sealed class RecordingObserver(Recorder recorder) : NoopObserver
+    {
+        public override Task PreConsumeAsync<T>(IConsumeContext<T> context, CancellationToken token = default)
+        {
+            recorder.Calls.Add("pre");
+            return Task.CompletedTask;
+        }
+
+        public override Task PostConsumeAsync<T>(IConsumeContext<T> context, CancellationToken token = default)
+        {
+            recorder.Calls.Add("post");
+            recorder.Done.TrySetResult();
+            return Task.CompletedTask;
+        }
+    }
+
+    public sealed class PingConsumer(Recorder recorder) : IConsumer<Ping>
+    {
+        public Task ConsumeAsync(IConsumeContext<Ping> context, CancellationToken token = default)
+        {
+            recorder.Calls.Add("consumer");
+            return Task.CompletedTask;
+        }
+    }
+
+    // Stands in for the Inbox: it decides whether the message goes on.
+    public sealed class GateBehavior<TMessage>(Recorder recorder) : IConsumerPipelineBehavior<TMessage>
+        where TMessage : class
+    {
+        public static bool LetThrough { get; set; }
+
+        public async Task ConsumeAsync(IConsumeContext<TMessage> context, ConsumerHandlerDelegate next,
+            CancellationToken token = default)
+        {
+            recorder.Calls.Add("gate");
+            if (LetThrough) await next.Invoke(token);
+            else recorder.Done.TrySetResult();
+        }
+    }
+
+    private static async Task<List<string>> ConsumeThroughGateAsync(bool letThrough)
+    {
+        GateBehavior<Ping>.LetThrough = letThrough;
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<Recorder>();
+        services.AddFxLink(cfg =>
+        {
+            cfg.UseInMemory();
+            cfg.AddConsumeObserver<RecordingObserver>();
+            cfg.AddConsumer<PingConsumer>();
+            cfg.AddConsumerPipelineBehaviors(c => c.Of(typeof(GateBehavior<>)));
+        });
+        await using var provider = services.BuildServiceProvider();
+        var recorder = provider.GetRequiredService<Recorder>();
+        await using var scope = provider.CreateAsyncScope();
+
+        await scope.ServiceProvider.GetRequiredService<IPublisher>().PublishAsync(new Ping());
+        await recorder.Done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        return recorder.Calls;
+    }
+
+    [Fact]
+    public async Task The_observer_runs_inside_the_behaviors_the_caller_adds()
+    {
+        var calls = await ConsumeThroughGateAsync(letThrough: true);
+
+        calls.ShouldBe(["gate", "pre", "consumer", "post"]);
+    }
+
+    [Fact]
+    public async Task The_observer_is_not_told_about_a_message_a_behavior_keeps_from_the_consumer()
+    {
+        var calls = await ConsumeThroughGateAsync(letThrough: false);
+
+        calls.ShouldBe(["gate"]);
+    }
 
     [Theory]
     [InlineData("pre")]
