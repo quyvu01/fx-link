@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using FxLink.Abstractions;
 using FxLink.Abstractions.RoutingSlip;
 using FxLink.Configurators;
 using FxLink.Contexts;
@@ -51,6 +52,19 @@ public class RoutingSlipEndToEndTests
         public bool CFaults { get; set; } = true;
         public string[] Events => [.. _events];
         public void Add(string value) => _events.Enqueue(value);
+
+        private readonly ConcurrentQueue<RoutingSlipEvent> _slipEvents = new();
+        public RoutingSlipEvent[] SlipEvents => [.. _slipEvents];
+        public void Add(RoutingSlipEvent value) => _slipEvents.Enqueue(value);
+    }
+
+    public sealed class EventRecorder(Recorder recorder) : IConsumer<RoutingSlipEvent>
+    {
+        public Task ConsumeAsync(IConsumeContext<RoutingSlipEvent> context, CancellationToken token = default)
+        {
+            recorder.Add(context.Message);
+            return Task.CompletedTask;
+        }
     }
 
     public sealed class ActivityA(Recorder recorder) : IExecuteActivity<StepA, LogA>
@@ -108,6 +122,7 @@ public class RoutingSlipEndToEndTests
         services.AddFxLink(options =>
         {
             options.UseInMemory();
+            options.AddConsumer<EventRecorder>();
             options.AddRoutingSlip(cfg => cfg
                 .AddActivity<ActivityA>()
                 .AddActivity<ActivityB>()
@@ -116,10 +131,12 @@ public class RoutingSlipEndToEndTests
         return services.BuildServiceProvider();
     }
 
-    private static Task RunAsync(ServiceProvider provider, bool includeC = true) =>
+    private static Task RunAsync(ServiceProvider provider, bool includeC = true, bool subscribe = false,
+        RoutingSlipEventKind events = RoutingSlipEventKind.All, Guid? tracking = null) =>
         provider.GetRequiredService<IRoutingSlipExecutor>().RunAsync(cfg =>
         {
-            cfg.AddTrackingNumber(Guid.NewGuid());
+            cfg.AddTrackingNumber(tracking ?? Guid.NewGuid());
+            if (subscribe) cfg.AddSubscription(new Uri("queue:slip-events"), events);
             cfg.AddArgument(new StepA { Name = "a" });
             cfg.AddArgument(new StepB { Name = "b" });
             if (includeC) cfg.AddArgument(new StepC { Name = "c" });
@@ -166,6 +183,90 @@ public class RoutingSlipEndToEndTests
 
         // B could not be undone, so A is not compensated.
         (await WaitForAsync(recorder, 4)).ShouldBe(["execute A", "execute B", "execute C", "compensate B"]);
+    }
+
+    private static async Task<RoutingSlipEventKind[]> WaitForEventsAsync(Recorder recorder, int count)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (recorder.SlipEvents.Length < count && DateTime.UtcNow < deadline) await Task.Delay(20);
+        await Task.Delay(200); // anything that should not be sent would have been by now
+        return [.. recorder.SlipEvents.Select(e => e.Kind)];
+    }
+
+    [Fact]
+    public async Task A_slip_that_completes_tells_its_subscription_about_every_step_and_the_end()
+    {
+        var recorder = new Recorder { CFaults = false };
+        await using var provider = Build(recorder);
+        var tracking = Guid.NewGuid();
+
+        await RunAsync(provider, subscribe: true, tracking: tracking);
+
+        (await WaitForEventsAsync(recorder, 4)).ShouldBe(
+            [RoutingSlipEventKind.ActivityCompleted, RoutingSlipEventKind.ActivityCompleted,
+                RoutingSlipEventKind.ActivityCompleted, RoutingSlipEventKind.Completed], ignoreOrder: true);
+        var events = recorder.SlipEvents;
+        events.ShouldAllBe(e => e.TrackingNumber == tracking && e.Destination == "queue:slip-events");
+        events.Where(e => e.Kind == RoutingSlipEventKind.ActivityCompleted).Select(e => e.ActivityName)
+            .ShouldBe(["ActivityA", "ActivityB", "ActivityC"], ignoreOrder: true);
+        events.Single(e => e.ActivityName == "ActivityA").ArgumentsJson.ShouldContain("\"a\"");
+        events.Single(e => e.ActivityName == "ActivityA").DataJson.ShouldContain("\"a\"");
+        events.Single(e => e.Kind == RoutingSlipEventKind.Completed).ActivityName.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_faulted_slip_tells_its_subscription_about_the_fault_every_compensation_and_the_end()
+    {
+        var recorder = new Recorder();
+        await using var provider = Build(recorder);
+
+        await RunAsync(provider, subscribe: true);
+
+        (await WaitForEventsAsync(recorder, 6)).ShouldBe(
+            [RoutingSlipEventKind.ActivityCompleted, RoutingSlipEventKind.ActivityCompleted,
+                RoutingSlipEventKind.ActivityFaulted, RoutingSlipEventKind.ActivityCompensated,
+                RoutingSlipEventKind.ActivityCompensated, RoutingSlipEventKind.Faulted], ignoreOrder: true);
+        recorder.SlipEvents.Single(e => e.Kind == RoutingSlipEventKind.ActivityFaulted).ExceptionMessage
+            .ShouldBe("C failed");
+    }
+
+    [Fact]
+    public async Task A_failed_compensation_tells_its_subscription_and_the_rollback_ends_there()
+    {
+        var recorder = new Recorder { BFailsToCompensate = true };
+        await using var provider = Build(recorder);
+
+        await RunAsync(provider, subscribe: true);
+
+        (await WaitForEventsAsync(recorder, 5)).ShouldBe(
+            [RoutingSlipEventKind.ActivityCompleted, RoutingSlipEventKind.ActivityCompleted,
+                RoutingSlipEventKind.ActivityFaulted, RoutingSlipEventKind.ActivityCompensationFailed,
+                RoutingSlipEventKind.CompensationFailed], ignoreOrder: true);
+        recorder.SlipEvents.Single(e => e.Kind == RoutingSlipEventKind.ActivityCompensationFailed).ExceptionMessage
+            .ShouldBe("cannot undo B");
+    }
+
+    [Fact]
+    public async Task A_subscription_only_receives_the_kinds_it_asked_for()
+    {
+        var recorder = new Recorder { CFaults = false };
+        await using var provider = Build(recorder);
+
+        await RunAsync(provider, subscribe: true, events: RoutingSlipEventKind.Completed);
+
+        (await WaitForEventsAsync(recorder, 1)).ShouldBe([RoutingSlipEventKind.Completed]);
+    }
+
+    [Fact]
+    public async Task A_slip_without_a_subscription_sends_no_events()
+    {
+        var recorder = new Recorder { CFaults = false };
+        await using var provider = Build(recorder);
+
+        await RunAsync(provider);
+
+        (await WaitForEventsAsync(recorder, 1)).ShouldBeEmpty();
+        recorder.Events.ShouldBe(["execute A", "execute B", "execute C"]);
     }
 
     [Fact]

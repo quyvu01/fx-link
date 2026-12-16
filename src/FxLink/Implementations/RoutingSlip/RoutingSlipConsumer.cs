@@ -144,10 +144,13 @@ internal class RoutingSlipConsumer<TVariable>(
                 var result = await executeActivityArgProxy.ExecuteAsync(argument, slip.Context, token);
                 if (result.IsCompleted)
                 {
+                    await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompleted, consumerType, argument);
                     await PublishNextAsync(slip, token);
                     return;
                 }
 
+                await PublishEventAsync(slip, RoutingSlipEventKind.ActivityFaulted, consumerType, argument,
+                    exception: result.Exception);
                 logger.LogWarning(result.Exception,
                     "[RoutingSlipConsumer] Execute faulted for {ArgumentType} on routing slip " +
                     "{CorrelationId}; starting compensate.", argumentType.Name, slip.Context.CorrelationId);
@@ -166,10 +169,14 @@ internal class RoutingSlipConsumer<TVariable>(
                             MessagingConstants.JsonSerializerOptions));
                     ActivityLogEntry[] updatedActivityLog = [.. slip.ActivityLogs ?? [], completedEntry];
 
+                    await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompleted, consumerType, argument,
+                        completedEntry.LogJson);
                     await PublishNextAsync(slip with { ActivityLogs = updatedActivityLog }, token);
                     return;
                 }
 
+                await PublishEventAsync(slip, RoutingSlipEventKind.ActivityFaulted, consumerType, argument,
+                    exception: result.Exception);
                 logger.LogWarning(result.Exception,
                     "[RoutingSlipConsumer] Execute faulted for {ArgumentType} on routing slip " +
                     "{CorrelationId}; starting compensate.", argumentType.Name, slip.Context.CorrelationId);
@@ -189,6 +196,7 @@ internal class RoutingSlipConsumer<TVariable>(
         {
             logger.LogInformation("[RoutingSlipConsumer] Routing slip {CorrelationId} completed.",
                 context.CorrelationId);
+            await PublishEventAsync(slip, RoutingSlipEventKind.Completed);
             return;
         }
 
@@ -254,9 +262,15 @@ internal class RoutingSlipConsumer<TVariable>(
             logger.LogError(compensateResult.Exception,
                 "[RoutingSlipConsumer] Compensate faulted for {LogType} on routing slip {TrackingNumber}; " +
                 "the rollback is stopped.", logType.Name, slip.TrackingNumber);
+            await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompensationFailed, consumerType,
+                logJson: logEntry.LogJson, exception: compensateResult.Exception);
+            await PublishEventAsync(slip, RoutingSlipEventKind.CompensationFailed,
+                exception: compensateResult.Exception);
             return;
         }
 
+        await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompensated, consumerType,
+            logJson: logEntry.LogJson);
         await PublishCompensateAsync(slip, token);
     }
 
@@ -269,6 +283,7 @@ internal class RoutingSlipConsumer<TVariable>(
         {
             logger.LogInformation("[RoutingSlipConsumer] Routing slip {CorrelationId} compensated.",
                 context.CorrelationId);
+            await PublishEventAsync(slip, RoutingSlipEventKind.Faulted);
             return;
         }
 
@@ -286,6 +301,37 @@ internal class RoutingSlipConsumer<TVariable>(
             rsCtx.RemainingItineraries = [];
             rsCtx.Variables = variables;
         }, token);
+    }
+
+    // Tells the subscription (if the slip has one and wants this kind) what just happened. Called before the slip
+    // moves on, as MassTransit does: a retry of the delivery can send the same event again, but a slip that moved
+    // on can never be missing its event. A failure to publish is logged and never touches the slip itself.
+    private async Task PublishEventAsync(SlipData slip, RoutingSlipEventKind kind, Type activityType = null,
+        object argument = null, string logJson = null, Exception exception = null, CancellationToken token = default)
+    {
+        if (slip.Subscription is not { } subscription || (subscription.Events & kind) == 0) return;
+        try
+        {
+            var routingSlipEvent = new RoutingSlipEvent(slip.TrackingNumber, kind, DateTime.UtcNow,
+                activityType?.Name,
+                slip.Variables?.ToDictionary(variable => variable.Key, variable => variable.Value),
+                argument is null
+                    ? null
+                    : JsonSerializer.Serialize(argument, argument.GetType(), MessagingConstants.JsonSerializerOptions),
+                logJson, exception?.Message, subscription.Queue.ToString());
+
+            // Its own headers, not the slip's: the itinerary and the activity log are not for the subscriber.
+            var publisher = services.GetRequiredService<IRoutingSlipPublisher<RoutingSlipEvent>>();
+            if (publisher is IInternalContext internalContext)
+                internalContext.SetContext(new RoutingSlipContext(new HeaderBag(), slip.Context.CorrelationId));
+            await publisher.PublishAsync(routingSlipEvent, token);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex,
+                "[RoutingSlipConsumer] Could not publish the {Kind} event of routing slip {TrackingNumber} to " +
+                "{Destination}.", kind, slip.TrackingNumber, subscription.Queue);
+        }
     }
 
     // Everything read off the incoming message that every step below needs, built once in ConsumeAsync.
