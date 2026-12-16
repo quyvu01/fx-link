@@ -6,12 +6,15 @@ internal interface INatsMessagingClient
 {
     // Deterministic from the message type (no server-side lookup like an SNS topic ARN), so unlike
     // SQS this works for a message type this process only publishes and never consumes.
-    string GetSubject(Type messageType);
+    //
+    // destination (already normalized, see DestinationName) is set for a message addressed to one
+    // destination: it gets a subject of its own, so only the consumer registered for it reads it.
+    string GetSubject(Type messageType, string destination = null);
 
     // Where a message that exhausted its retries (or hit an ignored exception) is parked. Each
     // consumer has a durable "{consumer}-deadletter" consumer filtering on it, so the message is
     // retained for inspection instead of being dropped for lack of interest.
-    string GetDeadLetterSubject(Type messageType);
+    string GetDeadLetterSubject(Type messageType, string destination = null);
 
     // Published through JetStream, so it completes only once the stream has persisted the message
     // (or fails) — Core NATS would fire and forget. messageId doubles as the JetStream dedup id, so

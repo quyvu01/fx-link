@@ -2,11 +2,14 @@ using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using FxLink.Abstractions;
+using FxLink.Entities;
 using FxLink.Implementations;
 using FxLink.Nats.Abstractions;
 using FxLink.Nats.Constants;
 using FxLink.Nats.Extensions;
 using FxLink.Nats.Registries;
+using FxLink.Registries;
+using FxLink.Statics;
 using FxLink.Supervision;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -89,6 +92,9 @@ internal sealed class NatsClient(
                 var consumerType = group.Key;
                 var consumerName = ResolveConsumerName(consumerType);
                 var messageTypes = group.ToArray();
+                foreach (var messageType in messageTypes)
+                    if (SubjectOf(consumerType, messageType, false) is { } subject)
+                        _messageTypesBySubject.TryAdd(subject, messageType);
 
                 if (natsConfiguration.AutoProvision && typeof(IInstanceConsumer).IsAssignableFrom(consumerType))
                 {
@@ -96,16 +102,16 @@ internal sealed class NatsClient(
                     // consumer: nobody would read it once the instance is gone.
                     var instanceId = serviceProvider.GetRequiredService<ServiceInstanceIdentity>().Id;
                     consumerName = $"{consumerName}-{instanceId:N}";
-                    await ProvisionConsumerAsync(consumerName, messageTypes.Select(GetSubject).ToArray(),
+                    await ProvisionConsumerAsync(consumerName, SubjectsOf(consumerType, messageTypes, false),
                         cancellationToken, IInstanceConsumer.EndpointIdleTimeout);
                     _instanceConsumers.TryAdd(consumerName, true);
                 }
                 else if (natsConfiguration.AutoProvision)
                 {
                     await ProvisionConsumerAsync(consumerName,
-                        messageTypes.Select(GetSubject).ToArray(), cancellationToken);
+                        SubjectsOf(consumerType, messageTypes, false), cancellationToken);
                     await ProvisionConsumerAsync(consumerName.DeadLetterConsumerName(),
-                        messageTypes.Select(GetDeadLetterSubject).ToArray(), cancellationToken);
+                        SubjectsOf(consumerType, messageTypes, true), cancellationToken);
                 }
                 else
                 {
@@ -260,13 +266,34 @@ internal sealed class NatsClient(
             : consumerType.GetConsumerName();
     }
 
-    public string GetSubject(Type messageType) =>
-        $"{natsConfiguration.SubjectPrefix}.{_messageNamesByType.GetOrAdd(messageType, ResolveMessageName)}";
+    public string GetSubject(Type messageType, string destination = null) =>
+        $"{natsConfiguration.SubjectPrefix}.{_messageNamesByType.GetOrAdd(messageType, ResolveMessageName)}" +
+        (destination is null ? "" : $".{destination}");
 
     // "_dlq" can't collide with a message subject: it would need a message type living in a
     // namespace literally named "_dlq".
-    public string GetDeadLetterSubject(Type messageType) =>
-        $"{natsConfiguration.SubjectPrefix}._dlq.{_messageNamesByType.GetOrAdd(messageType, ResolveMessageName)}";
+    public string GetDeadLetterSubject(Type messageType, string destination = null) =>
+        $"{natsConfiguration.SubjectPrefix}._dlq.{_messageNamesByType.GetOrAdd(messageType, ResolveMessageName)}" +
+        (destination is null ? "" : $".{destination}");
+
+    // The subject one consumer reads a message type on, or null when it reads none. A Uri-addressed activity
+    // reads the subject of its own destination only — the shared DynamicRoutingMessage subject would hand it
+    // every other activity's steps.
+    private string SubjectOf(Type consumerType, Type messageType, bool deadLetter)
+    {
+        string destination = null;
+        if (messageType == typeof(DynamicRoutingMessage))
+        {
+            var registered = serviceProvider.GetService<IDynamicActivityRegistry>()?.GetDestination(consumerType);
+            if (registered is null) return null;
+            destination = DestinationName.Normalize(registered);
+        }
+
+        return deadLetter ? GetDeadLetterSubject(messageType, destination) : GetSubject(messageType, destination);
+    }
+
+    private string[] SubjectsOf(Type consumerType, IEnumerable<Type> messageTypes, bool deadLetter) =>
+        [.. messageTypes.Select(t => SubjectOf(consumerType, t, deadLetter)).Where(s => s is not null)];
 
     // One stream captures every FxLink subject — message, dead-letter and scheduling-holder alike.
     // Created through the raw JetStream API because the typed StreamConfig has no way to enable
