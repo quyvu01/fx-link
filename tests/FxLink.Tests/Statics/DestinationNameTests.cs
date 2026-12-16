@@ -11,8 +11,8 @@ public class DestinationNameTests
 {
     [Theory]
     [InlineData("queue:reverse-inventory-args", "queue-reverse-inventory-args")]
-    [InlineData("rabbitmq://Host.Example/Orders/Reverse", "rabbitmq-host.example-orders-reverse")]
-    [InlineData("rabbitmq://HOST.example/orders", "rabbitmq-host.example-orders")]
+    [InlineData("rabbitmq://Host.Example/Orders/Reverse", "rabbitmq-host-example-orders-reverse")]
+    [InlineData("rabbitmq://HOST.example/orders", "rabbitmq-host-example-orders")]
     [InlineData("plain name", "plain-name")]
     [InlineData("a///b", "a-b")]
     public void Normalize_gives_a_name_every_transport_accepts(string destination, string expected) =>
@@ -42,6 +42,16 @@ public class DestinationNameTests
     {
         Assert.Null(DestinationName.Of(new object()));
         Assert.Null(DestinationName.Of(new DynamicRoutingMessage("", "{}")));
+    }
+
+    [Fact]
+    public void Destinations_that_differ_only_by_a_dot_or_a_dash_are_the_same_name()
+    {
+        Assert.Equal(DestinationName.Normalize("queue:a.b"), DestinationName.Normalize("queue:a-b"));
+        var configurator = new RoutingSlipConfigurator(new ServiceCollection());
+        configurator.AddActivity<ActivityA>(new Uri("queue:a.b"));
+        Assert.Throws<RoutingSlipException.DuplicateDestination>(() =>
+            configurator.AddActivity<ActivityB>(new Uri("queue:a-b")));
     }
 
     [Fact]

@@ -5,7 +5,8 @@ namespace FxLink.Statics;
 
 /// <summary>
 /// Turns a destination (usually a Uri) into a name every transport accepts inside an exchange, topic,
-/// queue or subject name: lowercase letters, digits, '-', '_' and '.' only.
+/// queue or subject name: lowercase letters, digits, '-' and '_' only. No '.': SQS does not allow it, and two
+/// destinations that differ only by '.' and '-' must not end up as different names on one transport and the same on another.
 /// </summary>
 internal static class DestinationName
 {
@@ -23,7 +24,7 @@ internal static class DestinationName
         var builder = new StringBuilder(text.Length);
         foreach (var c in text)
         {
-            var safe = char.IsAsciiLetterOrDigit(c) || c is '_' or '.';
+            var safe = char.IsAsciiLetterOrDigit(c) || c is '_';
             if (safe) builder.Append(char.ToLowerInvariant(c));
             else if (builder.Length > 0 && builder[^1] != '-') builder.Append('-');
         }

@@ -3,6 +3,7 @@ using FxLink.Abstractions.RoutingSlip;
 using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Entities;
+using FxLink.Exceptions;
 
 namespace FxLink.Implementations.RoutingSlip;
 
@@ -35,8 +36,8 @@ internal sealed class RoutingSlipBuilder : IRoutingSlipBuilder
 
     internal void ValidateItSelf()
     {
-        if (TrackingNumber == null)
-            throw new ArgumentNullException(nameof(TrackingNumber),
-                "Tracking number cannot be null."); // Todo: add to FxLink exceptions
+        if (TrackingNumber is null || TrackingNumber == Guid.Empty)
+            throw new RoutingSlipException.MissingTrackingNumber();
+        if (_itinerarySteps.Count == 0) throw new RoutingSlipException.EmptyItinerary();
     }
 }

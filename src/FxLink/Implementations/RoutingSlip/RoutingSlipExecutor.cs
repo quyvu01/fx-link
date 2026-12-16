@@ -4,6 +4,7 @@ using FxLink.Abstractions.RoutingSlip;
 using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Entities;
+using FxLink.Exceptions;
 using FxLink.Statics;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -23,19 +24,18 @@ internal sealed class RoutingSlipExecutor(IServiceProvider serviceProvider) : IR
 
         var args = routingSlipBuilder.ItinerarySteps;
         var headers = routingSlipBuilder.Headers;
-        if (args is not { Count: > 0 }) return;
         var nextItineraryStep = args.First();
         ItineraryStep[] remainingArgs = [.. args.Skip(1)];
 
         var routingSlipContext = new RoutingSlipContext(context);
-        
-        var nextArgType = Type.GetType(nextItineraryStep.AssemblyQualifiedName);
-        if (nextArgType is null) return;
+
+        var nextArgType = Type.GetType(nextItineraryStep.AssemblyQualifiedName)
+                          ?? throw new RoutingSlipException.UnknownArgumentType(
+                              nextItineraryStep.AssemblyQualifiedName);
         var publisher = serviceProvider
             .GetRequiredService(typeof(IRoutingSlipPublisher<>).MakeGenericType(nextArgType));
-        if (publisher is not RoutingSlipPublisher routingSlipPublisher) return;
-        if (routingSlipPublisher is not IInternalContext internalContext) return;
-        internalContext.SetContext(routingSlipContext);
+        var routingSlipPublisher = (RoutingSlipPublisher)publisher;
+        ((IInternalContext)routingSlipPublisher).SetContext(routingSlipContext);
         var nextArg = JsonSerializer.Deserialize(nextItineraryStep.Json, nextArgType,
             MessagingConstants.JsonSerializerOptions);
 
