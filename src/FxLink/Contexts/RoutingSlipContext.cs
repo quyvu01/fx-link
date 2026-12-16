@@ -51,4 +51,20 @@ internal sealed class RoutingSlipContext : PublishContext, IRoutingSlipContext
                 Headers.Set($"{RoutingSlipHeaders.VariablePrefix}{key}", variableValue);
         }
     }
+
+    public Guid TrackingNumber
+    {
+        get => Headers.Get<Guid>(RoutingSlipHeaders.TrackingNumberKey);
+        internal set => Headers.Set(RoutingSlipHeaders.TrackingNumberKey, value);
+    }
+
+    public RoutingSlipSubscription Subscription
+    {
+        get => Headers.Get<RoutingSlipSubscription>(RoutingSlipHeaders.SubscriptionKey);
+        internal set
+        {
+            if (value is null) return;
+            Headers.Set(RoutingSlipHeaders.SubscriptionKey, value);
+        }
+    }
 }

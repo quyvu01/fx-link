@@ -9,6 +9,8 @@ internal static class RoutingSlipHeaders
 {
     internal const string RemainingItineraryKey = "x-routingslip-remaining-itinerary";
     internal const string ActivityLogKey = "x-routingslip-activity-log";
+    internal const string TrackingNumberKey = "x-tracking-number";
+    internal const string SubscriptionKey = "x-subscription";
 
     // Each SetVariable(key, value) lands under its own "x-variable-{key}" entry rather than one
     // nested IHeaders-typed value. HeadersJsonConverter.Write serializes each header entry by its

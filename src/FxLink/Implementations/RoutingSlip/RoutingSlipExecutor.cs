@@ -19,6 +19,8 @@ internal sealed class RoutingSlipExecutor(IServiceProvider serviceProvider) : IR
         ArgumentNullException.ThrowIfNull(builder);
         var routingSlipBuilder = new RoutingSlipBuilder();
         builder.Invoke(routingSlipBuilder);
+        routingSlipBuilder.ValidateItSelf();
+
         var args = routingSlipBuilder.ItinerarySteps;
         var headers = routingSlipBuilder.Headers;
         if (args is not { Count: > 0 }) return;
@@ -26,6 +28,7 @@ internal sealed class RoutingSlipExecutor(IServiceProvider serviceProvider) : IR
         ItineraryStep[] remainingArgs = [.. args.Skip(1)];
 
         var routingSlipContext = new RoutingSlipContext(context);
+        
         var nextArgType = Type.GetType(nextItineraryStep.AssemblyQualifiedName);
         if (nextArgType is null) return;
         var publisher = serviceProvider
@@ -42,6 +45,8 @@ internal sealed class RoutingSlipExecutor(IServiceProvider serviceProvider) : IR
             rsCtx.ActivityLogs = [];
             rsCtx.RemainingItineraries = remainingArgs;
             rsCtx.Variables = headers;
+            rsCtx.TrackingNumber = routingSlipBuilder.TrackingNumber!.Value;
+            rsCtx.Subscription = routingSlipBuilder.Subscription;
         }, token);
     }
 }
