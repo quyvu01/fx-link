@@ -5,6 +5,7 @@ using FxLink.Abstractions.RoutingSlip;
 using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Entities;
+using FxLink.Exceptions;
 using FxLink.Extensions;
 using FxLink.Registries;
 using FxLink.Wrappers;
@@ -78,9 +79,10 @@ internal class RoutingSlipConsumer<TVariable>(
                     : typeof(IExecuteActivityProxy<,>);
                 return proxyOpenType.MakeGenericType(genericArguments);
             });
-        if (activityProxyType is null) return;
+        if (activityProxyType is null)
+            throw new RoutingSlipException.ActivityNotResolved(consumerType, argumentType, slip.TrackingNumber);
         var activityProxy = services.GetService(activityProxyType);
-        await DispatchExecuteAsync(activityProxy, context.Message, argumentType, slip, token);
+        await DispatchExecuteAsync(activityProxy, context.Message, argumentType, consumerType, slip, token);
     }
 
     // Entry point for a Uri-addressed step. consumerType is already correctly resolved (each
@@ -94,7 +96,14 @@ internal class RoutingSlipConsumer<TVariable>(
     {
         var myDestination = dynamicActivityRegistry.GetDestination(consumerType);
         if (myDestination is null || myDestination != message.Destination)
-            return; // this call belongs to a different activity sharing the fanout exchange
+        {
+            // Each activity now reads its own destination's exchange only, so this is a message that came in through
+            // a binding left over from the shared exchange of earlier versions. It belongs to another activity.
+            logger.LogWarning(
+                "[RoutingSlipConsumer] Dropping a step for {Destination} that reached {Activity}, which is " +
+                "registered for {Registered}.", message.Destination, consumerType.Name, myDestination);
+            return;
+        }
 
         var shape = DynamicShapeLookup.GetOrAdd(consumerType, static type =>
         {
@@ -106,7 +115,8 @@ internal class RoutingSlipConsumer<TVariable>(
             var genericArguments = executeActivityInterface.GetGenericArguments();
             return (genericArguments[0], genericArguments.Length == 2 ? genericArguments[1] : null);
         });
-        if (shape is not { } resolvedShape) return;
+        if (shape is not { } resolvedShape)
+            throw new RoutingSlipException.ActivityNotResolved(consumerType, null, slip.TrackingNumber);
 
         var (argumentType, logType) = resolvedShape;
         var argument = JsonSerializer.Deserialize(message.Json, argumentType,
@@ -117,7 +127,7 @@ internal class RoutingSlipConsumer<TVariable>(
             : typeof(IExecuteActivityProxy<,>).MakeGenericType(argumentType, logType);
         var activityProxy = services.GetService(activityProxyType);
 
-        await DispatchExecuteAsync(activityProxy, argument, argumentType, slip, token);
+        await DispatchExecuteAsync(activityProxy, argument, argumentType, consumerType, slip, token);
     }
 
     // Shared by the normal typed path and the dynamic (Uri) path once each has resolved: the real
@@ -125,7 +135,7 @@ internal class RoutingSlipConsumer<TVariable>(
     // that point — call Execute, branch on Completed/Fault, advance or compensate — is identical
     // regardless of how the caller found its way here.
     private async Task DispatchExecuteAsync(object activityProxy, object argument, Type argumentType,
-        SlipData slip, CancellationToken token)
+        Type consumerType, SlipData slip, CancellationToken token)
     {
         switch (activityProxy)
         {
@@ -166,6 +176,8 @@ internal class RoutingSlipConsumer<TVariable>(
                 await PublishCompensateAsync(slip, token);
                 return;
             }
+            default:
+                throw new RoutingSlipException.ActivityNotResolved(consumerType, argumentType, slip.TrackingNumber);
         }
     }
 
@@ -182,14 +194,14 @@ internal class RoutingSlipConsumer<TVariable>(
 
         var nextItineraryStep = remainingItineraries[0];
         ItineraryStep[] remainingArgs = [.. remainingItineraries.Skip(1)];
-        var nextArgType = Type.GetType(nextItineraryStep.AssemblyQualifiedName);
-        if (nextArgType is null) return;
+        var nextArgType = Type.GetType(nextItineraryStep.AssemblyQualifiedName)
+                          ?? throw new RoutingSlipException.UnknownArgumentType(
+                              nextItineraryStep.AssemblyQualifiedName);
 
         var routingSlipContext = new RoutingSlipContext(context);
         var publisher = services.GetRequiredService(typeof(IRoutingSlipPublisher<>).MakeGenericType(nextArgType));
-        if (publisher is not RoutingSlipPublisher routingSlipPublisher) return;
-        if (routingSlipPublisher is not IInternalContext internalContext) return;
-        internalContext.SetContext(routingSlipContext);
+        var routingSlipPublisher = (RoutingSlipPublisher)publisher;
+        ((IInternalContext)routingSlipPublisher).SetContext(routingSlipContext);
 
         var nextArg = JsonSerializer.Deserialize(nextItineraryStep.Json, nextArgType,
             MessagingConstants.JsonSerializerOptions);
@@ -214,25 +226,37 @@ internal class RoutingSlipConsumer<TVariable>(
             var genericArguments = executeActivityInterface.GetGenericArguments();
             return (genericArguments[0], genericArguments[1]);
         });
-        if (compensateShape is not { } shape) return;
-
-        var (argumentType, logType) = shape;
         var logEntry = compensationData.LogEntry;
         var slip = compensationData.Slip;
+        // Only an activity with a log is registered for ActivityLogEntry, so a consumer without that shape never gets here.
+        if (compensateShape is not { } shape)
+            throw new RoutingSlipException.CompensationNotResolved(consumerType, logEntry.LogAssemblyQualifiedName,
+                slip.TrackingNumber);
+
+        var (argumentType, logType) = shape;
+        // Every compensatable activity listens on the one ActivityLogEntry exchange and takes only its own entries.
         if (argumentType.AssemblyQualifiedName != logEntry.ArgumentAssemblyQualifiedName ||
             logType.AssemblyQualifiedName != logEntry.LogAssemblyQualifiedName)
-            return; // this entry belongs to a different activity sharing the fanout exchange
+            return;
 
         var proxyType = typeof(IExecuteActivityProxy<,>).MakeGenericType(argumentType, logType);
-        if (services.GetService(proxyType) is not ExecuteActivityArgLogProxy proxy) return;
+        if (services.GetService(proxyType) is not ExecuteActivityArgLogProxy proxy)
+            throw new RoutingSlipException.CompensationNotResolved(consumerType, logType.FullName,
+                slip.TrackingNumber);
 
         var log = JsonSerializer.Deserialize(logEntry.LogJson, logType, MessagingConstants.JsonSerializerOptions);
         var context = slip.Context;
         var compensateResult = await proxy.CompensateAsync(log, context, token);
         if (!compensateResult.IsCompensated)
-            logger.LogWarning(compensateResult.Exception,
-                "[RoutingSlipConsumer] Compensate faulted for {LogType} on routing slip {CorrelationId}; " +
-                "continuing the rollback.", logType.Name, context.CorrelationId);
+        {
+            // As in MassTransit, a compensation that fails ends the rollback: the entries before it are not
+            // compensated, because undoing them on top of a step that could not be undone is not safe to guess at.
+            logger.LogError(compensateResult.Exception,
+                "[RoutingSlipConsumer] Compensate faulted for {LogType} on routing slip {TrackingNumber}; " +
+                "the rollback is stopped.", logType.Name, slip.TrackingNumber);
+            return;
+        }
+
         await PublishCompensateAsync(slip, token);
     }
 
