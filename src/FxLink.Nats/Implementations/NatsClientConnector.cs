@@ -47,6 +47,7 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
         var envelope = new Envelope<TMessage>(message, context);
         var serializedMessage = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
         var messageTypeName = typeof(TMessage).AssemblyQualifiedName;
+        var destination = DestinationName.Of(message);
 
         // The response leg: straight to the reply subject the original request carried (see
         // ProcessMessageReceivedAsync's ReplyTo handling), over Core NATS rather than the stream.
@@ -64,7 +65,7 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
             // consumer retains it. No dedup id: it carries the original message's MessageId, which
             // JetStream would drop as a duplicate of the delivery that just failed.
             case MessagingConstants.DeliveryKinds.DeadLetter:
-                await client.PublishAsync(client.GetDeadLetterSubject(typeof(TMessage)), serializedMessage,
+                await client.PublishAsync(client.GetDeadLetterSubject(typeof(TMessage), destination), serializedMessage,
                     messageTypeName, token: token);
                 return;
 
@@ -72,15 +73,15 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
             // backoff elapses, freeing this delivery's ack slot immediately — the NATS analogue of
             // RabbitMq's TTL + dead-letter retry queue.
             case MessagingConstants.DeliveryKinds.Retry:
-                await client.PublishScheduledAsync(client.GetSubject(typeof(TMessage)), serializedMessage,
+                await client.PublishScheduledAsync(client.GetSubject(typeof(TMessage), destination), serializedMessage,
                     messageTypeName, delay ?? TimeSpan.Zero, token);
                 return;
         }
 
         // Request leg and plain publish alike go through the stream; a request additionally
         // carries this instance's reply subject.
-        await client.PublishAsync(client.GetSubject(typeof(TMessage)), serializedMessage, messageTypeName,
-            context.MessageId, context is IRequestContext ? client.ReplySubject : null, token);
+        await client.PublishAsync(client.GetSubject(typeof(TMessage), destination), serializedMessage,
+            messageTypeName, context.MessageId, context is IRequestContext ? client.ReplySubject : null, token);
     }
 
     public override async Task ProcessMessageReceivedAsync(string body, Type consumerType, string replyTo,

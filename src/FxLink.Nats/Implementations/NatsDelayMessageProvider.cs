@@ -4,6 +4,7 @@ using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Entities;
 using FxLink.Nats.Abstractions;
+using FxLink.Statics;
 
 namespace FxLink.Nats.Implementations;
 
@@ -18,7 +19,7 @@ internal sealed class NatsDelayMessageProvider(INatsMessagingClient client) : ID
     {
         var envelope = new Envelope<TMessage>(message, context);
         var serializedMessage = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
-        return client.PublishScheduledAsync(client.GetSubject(typeof(TMessage)), serializedMessage,
+        return client.PublishScheduledAsync(client.GetSubject(typeof(TMessage), DestinationName.Of(message)), serializedMessage,
             typeof(TMessage).AssemblyQualifiedName, TimeSpan.FromMilliseconds(delayInMs), cancellationToken);
     }
 }
