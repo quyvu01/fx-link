@@ -25,26 +25,16 @@ internal sealed class ServiceBusTopologyBuilder(
         return new ServiceBusTopology(topics, configuration.ReplyQueueName);
     }
 
-    // One topic per message type. A Uri-addressed message (DynamicRoutingMessage) has one per destination instead
-    // of a shared one: the activity registered for a Uri subscribes to its own destination's topic only, so it is
-    // not handed every other activity's steps.
-    private IEnumerable<TopicModel> BuildTopics(Type messageType, IReadOnlyList<Type> consumerTypes, bool perInstance)
-    {
-        if (messageType != typeof(DynamicRoutingMessage))
-            return
-            [
-                new TopicModel(ResolveTopicName(messageType), messageType,
-                    consumerTypes.Select(c => BuildSubscription(c, perInstance)).ToArray())
-            ];
-
-        var registry = serviceProvider.GetService<IDynamicActivityRegistry>();
-        return consumerTypes
-            .Select(c => (Consumer: c, Destination: registry?.GetDestination(c)))
-            .Where(x => x.Destination is not null)
-            .GroupBy(x => DestinationName.Normalize(x.Destination), x => x.Consumer)
+    // One topic per message type. A message addressed to a destination (a DynamicRoutingMessage, a RoutingSlipEvent) has
+    // one per destination instead of a shared one: a consumer subscribes to the topic of its own destination only (see
+    // ConsumerDestinations), so it is not handed everything addressed elsewhere.
+    private IEnumerable<TopicModel> BuildTopics(Type messageType, IReadOnlyList<Type> consumerTypes, bool perInstance) =>
+        consumerTypes
+            .GroupBy(c => ConsumerDestinations.Of(serviceProvider, c, messageType))
+            // An activity with no Uri has nothing to read of the addressed steps.
+            .Where(g => g.Key is not null || messageType != typeof(DynamicRoutingMessage))
             .Select(g => new TopicModel(ResolveTopicName(messageType, g.Key), messageType,
                 g.Select(c => BuildSubscription(c, perInstance)).ToArray()));
-    }
 
     private SubscriptionModel BuildSubscription(Type consumerType, bool perInstance)
     {
