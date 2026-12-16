@@ -10,8 +10,10 @@ internal class InMemoryMessageProcessor<TMessage>
 {
     private readonly ConcurrentQueue<MessageData<TMessage>> _inboundMessages = [];
     private readonly ConcurrentQueue<MessageData<TMessage>> _processingMessages = [];
-    private readonly SemaphoreSlim _processingRing = new(0, 1);
-    private readonly SemaphoreSlim _inboundRing = new(0, 1);
+    // One release per queued message, so the count has to be able to climb: with a maximum of 1 a second message
+    // queued before the first was taken threw SemaphoreFullException and was left in the queue with no signal.
+    private readonly SemaphoreSlim _processingRing = new(0);
+    private readonly SemaphoreSlim _inboundRing = new(0);
     private readonly Channel<MessageData<TMessage>> _channel = Channel.CreateUnbounded<MessageData<TMessage>>();
     private readonly InMemoryScheduleCanceller _dispatcher;
 
