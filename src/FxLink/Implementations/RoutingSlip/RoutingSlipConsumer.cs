@@ -32,26 +32,26 @@ internal class RoutingSlipConsumer<TVariable>(
 
     public async Task ConsumeAsync(IConsumeContext<TVariable> context, CancellationToken token = default)
     {
-        var remainingItinerary = context.Headers
-            .Get<IReadOnlyList<ItineraryStep>>(RoutingSlipHeaders.RemainingItineraryKey);
-        var activityLog = context.Headers
-            .Get<IReadOnlyList<ActivityLogEntry>>(RoutingSlipHeaders.ActivityLogKey);
-        var variables = context.Headers.GetVariables();
-
         var consumerContextWrapped = context.GetPayload<ConsumerContextWrapped>();
         var consumerType = consumerContextWrapped.ConsumerType;
         if (!typeof(IExecuteActivity).IsAssignableFrom(consumerType)) return;
+        var remainingItineraries = context.Headers
+            .Get<IReadOnlyList<ItineraryStep>>(RoutingSlipHeaders.RemainingItineraryKey);
+        var activityLog = context.Headers.Get<IReadOnlyList<ActivityLogEntry>>(RoutingSlipHeaders.ActivityLogKey);
+        var trackingNumber = context.Headers.Get<Guid>(RoutingSlipHeaders.TrackingNumberKey);
+        var subscription = context.Headers.Get<RoutingSlipSubscription>(RoutingSlipHeaders.SubscriptionKey);
+        var slip = new SlipData(remainingItineraries, activityLog, context.Headers.GetVariables(),
+            context, trackingNumber, subscription);
 
         if (context.Message is ActivityLogEntry logEntry)
         {
-            await CompensateAsync(logEntry, consumerType, activityLog, variables, context, token);
+            await CompensateAsync(new CompensationData(logEntry, consumerType, slip), token);
             return;
         }
 
         if (context.Message is DynamicRoutingMessage dynamicMessage)
         {
-            await ConsumeDynamicAsync(dynamicMessage, consumerType, remainingItinerary, activityLog, variables,
-                context, token);
+            await ConsumeDynamicAsync(dynamicMessage, consumerType, slip, token);
             return;
         }
 
@@ -80,8 +80,7 @@ internal class RoutingSlipConsumer<TVariable>(
             });
         if (activityProxyType is null) return;
         var activityProxy = services.GetService(activityProxyType);
-        await DispatchExecuteAsync(activityProxy, context.Message, argumentType, remainingItinerary, activityLog,
-            variables, context, token);
+        await DispatchExecuteAsync(activityProxy, context.Message, argumentType, slip, token);
     }
 
     // Entry point for a Uri-addressed step. consumerType is already correctly resolved (each
@@ -90,9 +89,8 @@ internal class RoutingSlipConsumer<TVariable>(
     // for THIS activityType — several activities share the fanout, same as ActivityLogEntry — and
     // (b) recover the real argument type/shape that AddActivity<TActivity>(uri) discovered via
     // reflection at startup, since the sender never had (or wanted) a compile-time reference to it.
-    private async Task ConsumeDynamicAsync(DynamicRoutingMessage message, Type consumerType,
-        IReadOnlyList<ItineraryStep> remainingItineraries, IReadOnlyList<ActivityLogEntry> activityLogs,
-        IHeaders variables, IContext context, CancellationToken token)
+    private async Task ConsumeDynamicAsync(DynamicRoutingMessage message, Type consumerType, SlipData slip,
+        CancellationToken token)
     {
         var myDestination = dynamicActivityRegistry.GetDestination(consumerType);
         if (myDestination is null || myDestination != message.Destination)
@@ -119,8 +117,7 @@ internal class RoutingSlipConsumer<TVariable>(
             : typeof(IExecuteActivityProxy<,>).MakeGenericType(argumentType, logType);
         var activityProxy = services.GetService(activityProxyType);
 
-        await DispatchExecuteAsync(activityProxy, argument, argumentType, remainingItineraries, activityLogs,
-            variables, context, token);
+        await DispatchExecuteAsync(activityProxy, argument, argumentType, slip, token);
     }
 
     // Shared by the normal typed path and the dynamic (Uri) path once each has resolved: the real
@@ -128,29 +125,28 @@ internal class RoutingSlipConsumer<TVariable>(
     // that point — call Execute, branch on Completed/Fault, advance or compensate — is identical
     // regardless of how the caller found its way here.
     private async Task DispatchExecuteAsync(object activityProxy, object argument, Type argumentType,
-        IReadOnlyList<ItineraryStep> remainingItineraries, IReadOnlyList<ActivityLogEntry> activityLogs,
-        IHeaders variables, IContext context, CancellationToken token)
+        SlipData slip, CancellationToken token)
     {
         switch (activityProxy)
         {
             case ExecuteActivityArgProxy executeActivityArgProxy:
             {
-                var result = await executeActivityArgProxy.ExecuteAsync(argument, context, token);
+                var result = await executeActivityArgProxy.ExecuteAsync(argument, slip.Context, token);
                 if (result.IsCompleted)
                 {
-                    await PublishNextAsync(remainingItineraries, activityLogs, variables, context, token);
+                    await PublishNextAsync(slip, token);
                     return;
                 }
 
                 logger.LogWarning(result.Exception,
                     "[RoutingSlipConsumer] Execute faulted for {ArgumentType} on routing slip " +
-                    "{CorrelationId}; starting compensate.", argumentType.Name, context.CorrelationId);
-                await PublishCompensateAsync(activityLogs, variables, context, token);
+                    "{CorrelationId}; starting compensate.", argumentType.Name, slip.Context.CorrelationId);
+                await PublishCompensateAsync(slip, token);
                 return;
             }
             case ExecuteActivityArgLogProxy executeActivityArgLogProxy:
             {
-                var result = await executeActivityArgLogProxy.ExecuteAsync(argument, context, token);
+                var result = await executeActivityArgLogProxy.ExecuteAsync(argument, slip.Context, token);
                 if (result.IsCompleted)
                 {
                     var completedEntry = new ActivityLogEntry(
@@ -158,25 +154,25 @@ internal class RoutingSlipConsumer<TVariable>(
                         result.Log?.GetType().AssemblyQualifiedName,
                         JsonSerializer.Serialize(result.Log, result.Log?.GetType() ?? typeof(object),
                             MessagingConstants.JsonSerializerOptions));
-                    ActivityLogEntry[] updatedActivityLog = [.. activityLogs ?? [], completedEntry];
+                    ActivityLogEntry[] updatedActivityLog = [.. slip.ActivityLogs ?? [], completedEntry];
 
-                    await PublishNextAsync(remainingItineraries, updatedActivityLog, variables, context, token);
+                    await PublishNextAsync(slip with { ActivityLogs = updatedActivityLog }, token);
                     return;
                 }
 
                 logger.LogWarning(result.Exception,
                     "[RoutingSlipConsumer] Execute faulted for {ArgumentType} on routing slip " +
-                    "{CorrelationId}; starting compensate.", argumentType.Name, context.CorrelationId);
-                await PublishCompensateAsync(activityLogs, variables, context, token);
+                    "{CorrelationId}; starting compensate.", argumentType.Name, slip.Context.CorrelationId);
+                await PublishCompensateAsync(slip, token);
                 return;
             }
         }
     }
 
-    private async Task PublishNextAsync(IReadOnlyList<ItineraryStep> remainingItineraries,
-        IReadOnlyList<ActivityLogEntry> activityLogEntries, IHeaders variables, IContext context,
-        CancellationToken token = default)
+    private async Task PublishNextAsync(SlipData slip, CancellationToken token = default)
     {
+        var context = slip.Context;
+        var remainingItineraries = slip.RemainingItineraries;
         if (remainingItineraries is not { Count: > 0 })
         {
             logger.LogInformation("[RoutingSlipConsumer] Routing slip {CorrelationId} completed.",
@@ -201,16 +197,15 @@ internal class RoutingSlipConsumer<TVariable>(
         await routingSlipPublisher.PublishAsync(nextArg, ctx =>
         {
             if (ctx is not RoutingSlipContext rsCtx) return;
-            rsCtx.ActivityLogs = activityLogEntries;
+            rsCtx.ActivityLogs = slip.ActivityLogs;
             rsCtx.RemainingItineraries = remainingArgs;
-            rsCtx.Variables = variables;
+            rsCtx.Variables = slip.Variables;
         }, token);
     }
 
-    private async Task CompensateAsync(ActivityLogEntry logEntry, Type consumerType,
-        IReadOnlyList<ActivityLogEntry> remainingActivityLog, IHeaders variables, IContext context,
-        CancellationToken token)
+    private async Task CompensateAsync(CompensationData compensationData, CancellationToken token)
     {
+        var consumerType = compensationData.ConsumerType;
         var compensateShape = CompensateShapeLookup.GetOrAdd(consumerType, static type =>
         {
             var executeActivityInterface = type.GetInterfaces()
@@ -222,6 +217,8 @@ internal class RoutingSlipConsumer<TVariable>(
         if (compensateShape is not { } shape) return;
 
         var (argumentType, logType) = shape;
+        var logEntry = compensationData.LogEntry;
+        var slip = compensationData.Slip;
         if (argumentType.AssemblyQualifiedName != logEntry.ArgumentAssemblyQualifiedName ||
             logType.AssemblyQualifiedName != logEntry.LogAssemblyQualifiedName)
             return; // this entry belongs to a different activity sharing the fanout exchange
@@ -230,18 +227,20 @@ internal class RoutingSlipConsumer<TVariable>(
         if (services.GetService(proxyType) is not ExecuteActivityArgLogProxy proxy) return;
 
         var log = JsonSerializer.Deserialize(logEntry.LogJson, logType, MessagingConstants.JsonSerializerOptions);
+        var context = slip.Context;
         var compensateResult = await proxy.CompensateAsync(log, context, token);
         if (!compensateResult.IsCompensated)
             logger.LogWarning(compensateResult.Exception,
                 "[RoutingSlipConsumer] Compensate faulted for {LogType} on routing slip {CorrelationId}; " +
                 "continuing the rollback.", logType.Name, context.CorrelationId);
-
-        await PublishCompensateAsync(remainingActivityLog, variables, context, token);
+        await PublishCompensateAsync(slip, token);
     }
 
-    private async Task PublishCompensateAsync(IReadOnlyList<ActivityLogEntry> activityLogEntries,
-        IHeaders variables, IContext context, CancellationToken token = default)
+    private async Task PublishCompensateAsync(SlipData slip, CancellationToken token = default)
     {
+        var context = slip.Context;
+        var activityLogEntries = slip.ActivityLogs;
+        var variables = slip.Variables;
         if (activityLogEntries is not { Count: > 0 })
         {
             logger.LogInformation("[RoutingSlipConsumer] Routing slip {CorrelationId} compensated.",
@@ -264,4 +263,15 @@ internal class RoutingSlipConsumer<TVariable>(
             rsCtx.Variables = variables;
         }, token);
     }
+
+    // Everything read off the incoming message that every step below needs, built once in ConsumeAsync.
+    private sealed record SlipData(
+        IReadOnlyList<ItineraryStep> RemainingItineraries,
+        IReadOnlyList<ActivityLogEntry> ActivityLogs,
+        IHeaders Variables,
+        IConsumeContext<TVariable> Context,
+        Guid TrackingNumber,
+        RoutingSlipSubscription Subscription);
+
+    private sealed record CompensationData(ActivityLogEntry LogEntry, Type ConsumerType, SlipData Slip);
 }

@@ -4,6 +4,7 @@ using Contracts.Payments;
 using FxLink.Abstractions;
 using FxLink.Azure.ServiceBus.Extensions;
 using FxLink.Extensions;
+using FxLink.RabbitMq.Extensions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
@@ -90,7 +91,8 @@ builder.Services.AddFxLink(opts =>
     //     c.MessageInbox<IInventoryCreated>(cfg => cfg.InMemoryInbox());
     // });
 
-    // opts.AddRabbitMq(config => { config.Host("localhost", "fxlink"); });
+    opts.AddRabbitMq(config => { config.Host("localhost", "fxlink"); });
+    opts.UseRabbitMqDelayScheduler();
     
     // opts.AddSqs(c =>
     // {
@@ -107,15 +109,15 @@ builder.Services.AddFxLink(opts =>
     //     c.Server("nats://localhost:4222");
     // });
     
-    opts.AddServiceBus(c =>
-    {
-        // Well-known dev-emulator connection string (Azure's own emulator, or floci-az in
-        // non-mocked mode) — same convention as SQS's LocalStack endpoint above. Swap for a real
-        // namespace with c.Namespace("x.servicebus.windows.net") (Entra ID) to run against Azure.
-        c.ConnectionString("Endpoint=sb://localhost:5673;SharedAccessKeyName=RootManageSharedAccessKey;" +
-                            "SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;");
-    });
-    opts.UseServiceBusDelayScheduler();
+    // opts.AddServiceBus(c =>
+    // {
+    //     // Well-known dev-emulator connection string (Azure's own emulator, or floci-az in
+    //     // non-mocked mode) — same convention as SQS's LocalStack endpoint above. Swap for a real
+    //     // namespace with c.Namespace("x.servicebus.windows.net") (Entra ID) to run against Azure.
+    //     c.ConnectionString("Endpoint=sb://localhost:5673;SharedAccessKeyName=RootManageSharedAccessKey;" +
+    //                         "SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;");
+    // });
+    // opts.UseServiceBusDelayScheduler();
 
     opts.AddRoutingSlip(cfg => cfg
         .AddActivity<ReserveInventoryActivity>()
