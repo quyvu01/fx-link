@@ -12,7 +12,10 @@ internal static class DestinationListenerCheck
 {
     private static readonly ConcurrentDictionary<string, byte> Checked = [];
 
+    /// <param name="logger">Where the warning goes. Null means the check is skipped altogether, the broker is not asked.</param>
+    /// <param name="transport">The transport's name, for the log and to keep the keys of two transports apart.</param>
     /// <param name="key">What identifies the destination on the broker (a subject, a topic ARN, a topic name).</param>
+    /// <param name="destination">The destination as the message names it (normalized, see <see cref="DestinationName"/>).</param>
     /// <param name="hasListeners">Asks the broker whether anything is bound to it.</param>
     public static async Task WarnWhenUnlistenedAsync(ILogger logger, string transport, string key, string destination,
         Func<Task<bool>> hasListeners)
