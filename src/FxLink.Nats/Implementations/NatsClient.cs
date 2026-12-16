@@ -497,6 +497,17 @@ internal sealed class NatsClient(
         ack.EnsureSuccess();
     }
 
+    public async Task<bool> HasConsumerForAsync(string subject, CancellationToken token = default)
+    {
+        await foreach (var consumer in natsConnection.JetStream.ListConsumersAsync(natsConfiguration.StreamName, token))
+        {
+            var config = consumer.Info.Config;
+            if (config.FilterSubject == subject || config.FilterSubjects?.Contains(subject) == true) return true;
+        }
+
+        return false;
+    }
+
     public async Task PublishScheduledAsync(string targetSubject, string messageBody, string messageTypeName,
         TimeSpan delay, CancellationToken token = default)
     {

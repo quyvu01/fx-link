@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using FxLink.Abstractions;
@@ -28,6 +29,7 @@ internal sealed class ServiceBusClientConnector<TMessage>(
     IServiceProvider serviceProvider)
     : AbstractServiceBusConnector, IClientConnector<TMessage> where TMessage : class
 {
+    private readonly ILogger _logger = serviceProvider.GetService<ILogger<ServiceBusClientConnector<TMessage>>>();
     private readonly IDelayMessageProvider _delayMessageProvider = serviceProvider.GetService<IDelayMessageProvider>();
 
     public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
@@ -75,6 +77,9 @@ internal sealed class ServiceBusClientConnector<TMessage>(
 
         var topic = client.GetTopicName(typeof(TMessage), DestinationName.Of(message));
         await client.EnsureTopicAsync(topic, token);
+        if (DestinationName.Of(message) is { } destination)
+            await DestinationListenerCheck.WarnWhenUnlistenedAsync(_logger, "ServiceBus", topic, destination,
+                () => client.HasSubscriptionsAsync(topic, token));
 
         // Retry: back onto the topic after the backoff, targeted at the subscription that failed so no other
         // consumer of the message sees it again. A fresh MessageId — the original's would be dropped as a duplicate

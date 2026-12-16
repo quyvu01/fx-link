@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using FxLink.Abstractions;
@@ -25,6 +26,7 @@ internal abstract class AbstractNatsConnector
 internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client, IServiceProvider serviceProvider)
     : AbstractNatsConnector, IClientConnector<TMessage> where TMessage : class
 {
+    private readonly ILogger _logger = serviceProvider.GetService<ILogger<NatsClientConnector<TMessage>>>();
     private readonly IDelayMessageProvider _delayMessageProvider = serviceProvider.GetService<IDelayMessageProvider>();
 
     public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
@@ -80,7 +82,11 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
 
         // Request leg and plain publish alike go through the stream; a request additionally
         // carries this instance's reply subject.
-        await client.PublishAsync(client.GetSubject(typeof(TMessage), destination), serializedMessage,
+        var subject = client.GetSubject(typeof(TMessage), destination);
+        if (destination is not null)
+            await DestinationListenerCheck.WarnWhenUnlistenedAsync(_logger, "NATS", subject, destination,
+                () => client.HasConsumerForAsync(subject, token));
+        await client.PublishAsync(subject, serializedMessage,
             messageTypeName, context.MessageId, context is IRequestContext ? client.ReplySubject : null, token);
     }
 
