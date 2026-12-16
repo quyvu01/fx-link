@@ -15,7 +15,7 @@ public class RoutingSlipEventKindTests
 
     [Fact]
     public void All_is_the_union_of_every_single_kind() =>
-        Assert.Equal(Singles.Aggregate(RoutingSlipEventKind.None, (a, k) => a | k), RoutingSlipEventKind.All);
+        Assert.Equal(RoutingSlipEventKind.All, Singles.Aggregate(RoutingSlipEventKind.None, (a, k) => a | k));
 
     [Fact]
     public void All_selects_every_kind() =>

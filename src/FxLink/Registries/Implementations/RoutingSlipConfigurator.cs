@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using FxLink.Abstractions;
 using FxLink.Abstractions.RoutingSlip;
 using FxLink.Entities;
+using FxLink.Exceptions;
+using FxLink.Statics;
 using FxLink.Implementations.RoutingSlip;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -21,7 +23,13 @@ internal sealed class RoutingSlipConfigurator(IServiceCollection services) : IRo
     public IRoutingSlipConfigurator AddActivity<TActivity>(Uri uri) where TActivity : IExecuteActivity
     {
         ArgumentNullException.ThrowIfNull(uri);
-        _dynamicDestinations[typeof(TActivity)] = uri.ToString();
+        var destination = uri.ToString();
+        var name = DestinationName.Normalize(destination);
+        var clash = _dynamicDestinations
+            .FirstOrDefault(d => d.Key != typeof(TActivity) && DestinationName.Normalize(d.Value) == name);
+        if (clash.Key is not null)
+            throw new RoutingSlipException.DuplicateDestination(destination, clash.Key, typeof(TActivity));
+        _dynamicDestinations[typeof(TActivity)] = destination;
         return AddActivityInternal(typeof(TActivity));
     }
 

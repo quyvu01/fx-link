@@ -3,7 +3,10 @@ using FxLink.Configurators;
 using System.Text;
 using System.Threading.Channels;
 using FxLink.Abstractions;
+using FxLink.Entities;
 using FxLink.Implementations;
+using FxLink.Registries;
+using FxLink.Statics;
 using FxLink.RabbitMq.Abstractions;
 using FxLink.RabbitMq.Entities;
 using FxLink.RabbitMq.Exceptions;
@@ -287,6 +290,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                     (queueName, autoDelete) = ($"{queueName}.{instanceId:N}", true);
                 }
 
+                var dynamicActivities = serviceProvider.GetService<IDynamicActivityRegistry>();
                 var durable = _rabbitMqConfiguration.Durable && !perInstance;
                 var deadLetterQueue = queueName.DeadLetterQueueName();
                 // A temporary endpoint (auto-delete and not durable) belongs to this instance alone, as in
@@ -383,7 +387,18 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
                     foreach (var messageType in messageTypes)
                     {
+                        // A Uri-addressed activity listens on the exchange of its own destination only (the
+                        // shared DynamicRoutingMessage exchange would hand it every other activity's steps).
                         var exchangeName = GetExchangeName(messageType);
+                        string destinationName = null;
+                        if (messageType == typeof(DynamicRoutingMessage))
+                        {
+                            var destination = dynamicActivities?.GetDestination(consumerType);
+                            if (destination is null) continue;
+                            destinationName = DestinationName.Normalize(destination);
+                            exchangeName = exchangeName.WithDestination(destinationName);
+                        }
+
                         var connectorType = typeof(IClientConnector<>).MakeGenericType(messageType);
                         _exchangeMapCollectorType.TryAdd(exchangeName, connectorType);
                         // Delayed deliveries arrive via the delay exchange, which binds straight to this queue.
@@ -399,7 +414,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                         await declareChannel.ExchangeDeclareAsync(retryExchange, ExchangeType.Fanout,
                             durable: _rabbitMqConfiguration.Durable, cancellationToken: cancellationToken);
 
-                        var retryQueue = queueName.RetryConsumerName(messageType);
+                        var retryQueue = queueName.RetryConsumerName(messageType, destinationName);
                         await declareChannel.QueueDeclareAsync(retryQueue, durable: durable,
                             exclusive: exclusive,
                             autoDelete: autoDelete, arguments: new Dictionary<string, object>
@@ -421,7 +436,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
                         var delayMessageProvider = serviceProvider.GetService<IDelayMessageProvider>();
                         if (delayMessageProvider is IRabbitMqDelayTopology delayTopology)
-                            await delayTopology.DeclareTopologyAsync(declareChannel, messageType, queueName,
+                            await delayTopology.DeclareTopologyAsync(declareChannel, exchangeName, queueName,
                                 cancellationToken);
                     }
                 }

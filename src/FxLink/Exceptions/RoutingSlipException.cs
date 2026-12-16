@@ -6,6 +6,12 @@ namespace FxLink.Exceptions;
 /// </summary>
 public static class RoutingSlipException
 {
+    /// <summary>Two activities were registered under the same Uri (after normalizing it).</summary>
+    public sealed class DuplicateDestination(string destination, Type first, Type second)
+        : DistributedException(
+            $"Destination '{destination}' is registered for both {first.FullName} and {second.FullName}. " +
+            "Every Uri-addressed activity needs its own Uri.");
+
     /// <summary>An activity called IExecuteContext.Fault() without providing an exception.</summary>
     public sealed class ExecuteFaultedWithoutException(Type argumentType)
         : DistributedException(
