@@ -15,13 +15,15 @@ public enum RoutingSlipEventKind
     /// <summary>Every activity executed and the itinerary is finished.</summary>
     Completed = 1,
 
-    /// <summary>An activity faulted and the routing slip is being compensated.</summary>
+    /// <summary>
+    /// The routing slip faulted and its rollback is over: every activity that had completed was compensated, or there
+    /// was nothing to compensate. The moment the fault happened is <see cref="ActivityFaulted"/>.
+    /// </summary>
     Faulted = 2,
 
-    /// <summary>The rollback finished.</summary>
-    Compensated = 4,
+    // 4 was Compensated, dropped: Faulted is the end of a faulted slip. The value is left unused.
 
-    /// <summary>The rollback itself failed.</summary>
+    /// <summary>The rollback itself failed and stopped: the activities not yet compensated stay as they are.</summary>
     CompensationFailed = 8,
 
     /// <summary>The routing slip was terminated.</summary>
@@ -39,11 +41,11 @@ public enum RoutingSlipEventKind
     /// <summary>One activity was compensated.</summary>
     ActivityCompensated = 256,
 
-    /// <summary>One activity's compensation faulted; the rollback carried on with the remaining log.</summary>
+    /// <summary>One activity's compensation faulted; the rollback stops there.</summary>
     ActivityCompensationFailed = 512,
 
     /// <summary>Every event. This is the default for a subscription.</summary>
-    All = Completed | Faulted | Compensated | CompensationFailed | Terminated | Revised |
+    All = Completed | Faulted | CompensationFailed | Terminated | Revised |
           ActivityCompleted | ActivityFaulted | ActivityCompensated | ActivityCompensationFailed
 }
 
