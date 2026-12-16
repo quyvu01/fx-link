@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using FxLink.Abstractions;
+using FxLink.Statics;
 
 namespace FxLink.Registries.Implementations;
 
@@ -38,6 +39,16 @@ internal class ConsumerConfigurator<TConsumer> :
         var policy = new MessageBatchOption<TMessage>();
         options.Invoke(policy);
         AddConfigurator(typeof(TMessage), policy);
+    }
+
+    public void Destination<TMessage>([NotNull] Uri destination) where TMessage : class
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (!typeof(IDestinationMessage).IsAssignableFrom(typeof(TMessage)))
+            throw new InvalidOperationException(
+                $"{typeof(TMessage).Name} is not addressed to a destination, so {typeof(TConsumer).Name} cannot be " +
+                "configured with one for it. Only messages such as RoutingSlipEvent are.");
+        AddConfigurator(typeof(TMessage), new ConsumerDestinationOption(DestinationName.Normalize(destination.ToString())));
     }
 
     internal override void AddConfigurator(Type targetType, IOption configurator)

@@ -290,7 +290,6 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                     (queueName, autoDelete) = ($"{queueName}.{instanceId:N}", true);
                 }
 
-                var dynamicActivities = serviceProvider.GetService<IDynamicActivityRegistry>();
                 var durable = _rabbitMqConfiguration.Durable && !perInstance;
                 var deadLetterQueue = queueName.DeadLetterQueueName();
                 // A temporary endpoint (auto-delete and not durable) belongs to this instance alone, as in
@@ -387,17 +386,11 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
                     foreach (var messageType in messageTypes)
                     {
-                        // A Uri-addressed activity listens on the exchange of its own destination only (the
-                        // shared DynamicRoutingMessage exchange would hand it every other activity's steps).
-                        var exchangeName = GetExchangeName(messageType);
-                        string destinationName = null;
-                        if (messageType == typeof(DynamicRoutingMessage))
-                        {
-                            var destination = dynamicActivities?.GetDestination(consumerType);
-                            if (destination is null) continue;
-                            destinationName = DestinationName.Normalize(destination);
-                            exchangeName = exchangeName.WithDestination(destinationName);
-                        }
+                        // A consumer with a destination (a Uri-addressed activity, or a consumer configured with
+                        // Destination<TMessage>) listens on the exchange of that destination only; the shared one would
+                        // hand it everything addressed elsewhere.
+                        var destinationName = ConsumerDestinations.Of(serviceProvider, consumerType, messageType);
+                        var exchangeName = GetExchangeName(messageType).WithDestination(destinationName);
 
                         var connectorType = typeof(IClientConnector<>).MakeGenericType(messageType);
                         _exchangeMapCollectorType.TryAdd(exchangeName, connectorType);
