@@ -294,6 +294,12 @@ internal sealed class ServiceBusTransportClient(
         await GetSender(replyQueue).SendMessageAsync(message, token);
     }
 
+    public async Task<bool> HasSubscriptionsAsync(string topic, CancellationToken token = default)
+    {
+        await foreach (var _ in connection.Administration.GetSubscriptionsAsync(topic, token)) return true;
+        return false;
+    }
+
     public async ValueTask EnsureTopicAsync(string topic, CancellationToken token = default)
     {
         if (!configuration.AutoProvision || _knownTopics.ContainsKey(topic)) return;

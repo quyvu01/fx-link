@@ -35,6 +35,10 @@ internal interface INatsMessagingClient
     Task PublishReplyAsync(string replySubject, string messageBody, string messageTypeName,
         CancellationToken token = default);
 
+    // Whether any consumer of the stream reads this subject. Only the consumers this process and others have
+    // provisioned count: it is what a publish to an addressed destination checks to warn about a lost message.
+    Task<bool> HasConsumerForAsync(string subject, CancellationToken token = default);
+
     // This instance's own inbox subject a request should carry as its "ReplyTo".
     string ReplySubject { get; }
 }

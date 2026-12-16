@@ -12,6 +12,9 @@ internal interface IServiceBusMessagingClient
     // Creates the topic on first use when AutoProvision is on, so publishing what nobody consumes works.
     ValueTask EnsureTopicAsync(string topic, CancellationToken token = default);
 
+    // Whether the topic has any subscription: a message sent to a topic without one is dropped.
+    Task<bool> HasSubscriptionsAsync(string topic, CancellationToken token = default);
+
     Task PublishAsync(string topic, string messageBody, string messageTypeName, OutgoingOptions options = default,
         CancellationToken token = default);
 

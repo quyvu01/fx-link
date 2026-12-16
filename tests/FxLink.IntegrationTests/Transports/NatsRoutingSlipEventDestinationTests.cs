@@ -9,6 +9,7 @@ using FxLink.IntegrationTests.Support;
 using FxLink.Nats.Extensions;
 using FxLink.Registries;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 using Xunit;
 
@@ -69,10 +70,31 @@ public class NatsRoutingSlipEventDestinationTests
         }
     }
 
-    private static ServiceProvider BuildProvider(string streamName)
+    public sealed class WarningLog(List<string> warnings) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new Capture(warnings);
+        public void Dispose() { }
+
+        private sealed class Capture(List<string> warnings) : ILogger
+        {
+            public IDisposable BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception,
+                Func<TState, Exception, string> formatter)
+            {
+                if (logLevel == LogLevel.Warning) lock (warnings) warnings.Add(formatter(state, exception));
+            }
+        }
+    }
+
+    private static ServiceProvider BuildProvider(string streamName, List<string> warnings = null)
     {
         var services = new ServiceCollection();
-        services.AddLogging();
+        services.AddLogging(b =>
+        {
+            if (warnings is not null) b.AddProvider(new WarningLog(warnings));
+        });
         services.AddFxLink(opts =>
         {
             opts.AddNats(c =>
@@ -131,6 +153,53 @@ public class NatsRoutingSlipEventDestinationTests
                 .ShouldAllBe(e => e.TrackingNumber == alphaSlip);
             EventsOfBetaConsumer.Received.Where(e => e.TrackingNumber == alphaSlip || e.TrackingNumber == betaSlip)
                 .ShouldAllBe(e => e.TrackingNumber == betaSlip);
+        }
+        finally
+        {
+            await cts.CancelAsync();
+            try { await startTask; } catch (OperationCanceledException) { }
+        }
+    }
+
+    [Fact]
+    public async Task A_slip_subscribed_to_a_destination_nobody_listens_on_is_warned_about_and_one_with_a_listener_is_not()
+    {
+        if (!await LocalBrokers.IsReachableAsync("localhost", 4222))
+            return; // No local NATS container reachable — skipped, not failed.
+
+        var warnings = new List<string>();
+        await using var provider = BuildProvider($"FxLinkEvt{Guid.NewGuid():N}", warnings);
+        var connector = provider.GetRequiredService<IMessageBrokerConnector>();
+        var executor = provider.GetRequiredService<IRoutingSlipExecutor>();
+        var lost = $"nobody-{Guid.NewGuid():N}";
+
+        using var cts = new CancellationTokenSource();
+        var startTask = connector.StartAsync(cts.Token);
+        try
+        {
+            await connector.WaitUntilReadyAsync(startTask);
+
+            await executor.RunAsync(cfg =>
+            {
+                cfg.AddTrackingNumber(Guid.NewGuid());
+                cfg.AddSubscription(new Uri($"queue:{lost}"));
+                cfg.AddArgument(new EventStep { Name = "lost" });
+            });
+            await executor.RunAsync(cfg =>
+            {
+                cfg.AddTrackingNumber(Guid.NewGuid());
+                cfg.AddSubscription(new Uri("queue:nats-event-destination-alpha"));
+                cfg.AddArgument(new EventStep { Name = "heard" });
+            });
+
+            await Polling.WaitUntilAsync(() => { lock (warnings) return warnings.Any(w => w.Contains(lost)); });
+            await Task.Delay(500);
+
+            lock (warnings)
+            {
+                warnings.Count(w => w.Contains(lost)).ShouldBe(1); // once, though the slip published several events
+                warnings.ShouldNotContain(w => w.Contains("nats-event-destination-alpha"));
+            }
         }
         finally
         {

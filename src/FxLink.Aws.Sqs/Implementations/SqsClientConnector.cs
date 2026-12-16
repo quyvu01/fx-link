@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using Amazon.SQS.Model;
 using FxLink.Abstractions;
@@ -28,6 +29,7 @@ internal sealed class SqsClientConnector<TMessage>(
     IServiceProvider serviceProvider) :
     AbstractSqsConnector, IClientConnector<TMessage> where TMessage : class
 {
+    private readonly ILogger _logger = serviceProvider.GetService<ILogger<SqsClientConnector<TMessage>>>();
     private readonly IDelayMessageProvider _delayMessageProvider = serviceProvider.GetService<IDelayMessageProvider>();
 
     public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
@@ -83,6 +85,9 @@ internal sealed class SqsClientConnector<TMessage>(
         // carrying where to send the reply back to.
         var topicArn = await client.GetOrCreateTopicArnAsync(typeof(TMessage), DestinationName.Of(message), token);
         var replyToQueueUrl = context is IRequestContext ? client.ReplyQueueUrl : null;
+        if (DestinationName.Of(message) is { } destination)
+            await DestinationListenerCheck.WarnWhenUnlistenedAsync(_logger, "SQS", topicArn, destination, async () =>
+                (await sqsConnection.Sns.ListSubscriptionsByTopicAsync(topicArn, token)).Subscriptions.Count > 0);
         await client.PublishAsync(topicArn, serializedMessage, messageTypeName, replyToQueueUrl, token);
     }
 
