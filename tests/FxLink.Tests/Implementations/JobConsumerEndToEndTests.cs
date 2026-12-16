@@ -63,8 +63,10 @@ public class JobConsumerEndToEndTests
 
     private sealed class TestJobConsumerDefinition : ConsumerDefinition<TestJobConsumer>
     {
-        public override void Configure(IConsumerConfigurator<TestJobConsumer> options) =>
+        public override void Configure(IConsumerConfigurator<TestJobConsumer> options)
+        {
             options.UseMessageRetry(r => r.Intervals(TimeSpan.FromMilliseconds(300)));
+        }
     }
 
     private sealed class OutcomeConsumer(Probe probe)
