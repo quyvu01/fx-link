@@ -2,6 +2,7 @@ using System.Text.Json;
 using Amazon.SQS.Model;
 using FxLink.Abstractions;
 using FxLink.Aws.Sqs.Abstractions;
+using FxLink.Statics;
 using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Entities;
@@ -34,7 +35,7 @@ internal sealed class SqsDelayMessageProvider(ISqsClient client, ISqsConnection 
         // have received the message via that topic's subscription (see
         // SqsClient.GetQueueUrlsForMessageType). Nothing further downstream needs to know the
         // difference: the wire format (body + "MessageType" attribute) is identical either way.
-        var queueUrls = client.GetQueueUrlsForMessageType(typeof(TMessage));
+        var queueUrls = client.GetQueueUrlsForMessageType(typeof(TMessage), DestinationName.Of(message));
         if (queueUrls.Count == 0) return;
 
         var envelope = new Envelope<TMessage>(message, context);

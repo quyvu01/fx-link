@@ -6,7 +6,11 @@ namespace FxLink.Aws.Sqs.Abstractions;
 internal interface ISqsClient
 {
     // The SNS topic of a message type, created on first use (StartAsync creates those that are consumed).
-    ValueTask<string> GetOrCreateTopicArnAsync(Type messageType, CancellationToken token = default);
+    //
+    // destination (already normalized, see DestinationName) is set for a message addressed to one
+    // destination: it gets a topic of its own, which only the queue registered for it subscribes to.
+    ValueTask<string> GetOrCreateTopicArnAsync(Type messageType, string destination = null,
+        CancellationToken token = default);
 
     // replyToQueueUrl is set for the request leg of a request/response call — carried as a wire
     // attribute so the responding side knows where to send its reply back to (see
@@ -18,7 +22,7 @@ internal interface ISqsClient
     // does. A delayed publish has to bypass the topic and go directly to every queue that would
     // otherwise have received it via that topic's subscription — this is what a delay provider
     // needs to reconstruct that fan-out by hand. Only knows the queues this process declared.
-    IReadOnlyList<string> GetQueueUrlsForMessageType(Type messageType);
+    IReadOnlyList<string> GetQueueUrlsForMessageType(Type messageType, string destination = null);
 
     // The per-instance reply queue a request should set as its "ReplyTo" wire attribute — mirrors
     // IRabbitMqClient.ReplyQueueName, except it's a full queue URL (SQS has no "route by name via

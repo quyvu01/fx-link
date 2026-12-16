@@ -4,10 +4,13 @@ using Amazon.SimpleNotificationService.Model;
 using Amazon.SQS;
 using Amazon.SQS.Model;
 using FxLink.Abstractions;
+using FxLink.Entities;
 using FxLink.Implementations;
 using FxLink.Aws.Sqs.Abstractions;
 using FxLink.Aws.Sqs.Extensions;
 using FxLink.Aws.Sqs.Registries;
+using FxLink.Registries;
+using FxLink.Statics;
 using FxLink.Supervision;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -34,7 +37,7 @@ internal sealed class SqsClient(
     // Populated by StartAsync, read by PublishAsync/the poll loop below — one SNS topic per
     // message type is the fan-out point (mirrors RabbitMq's fanout exchange), one SQS queue per
     // consumer type is what each poll loop reads from.
-    private readonly ConcurrentDictionary<Type, string> _topicArnsByMessageType = new();
+    private readonly ConcurrentDictionary<(Type MessageType, string Destination), string> _topicArnsByMessageType = new();
 
     // This instance's own queues (see IInstanceConsumer) and their subscriptions, removed in StopAsync:
     // SQS has nothing that deletes a queue by itself, nor the subscriptions pointing at a deleted queue.
@@ -43,7 +46,7 @@ internal sealed class SqsClient(
 
     // Every queue subscribed to a given message type's topic — the fan-out set a delayed publish
     // (see SqsDelayMessageProvider) has to reconstruct by hand, since it can't go through SNS.
-    private readonly Dictionary<Type, List<string>> _queueUrlsByMessageType = new();
+    private readonly Dictionary<(Type MessageType, string Destination), List<string>> _queueUrlsByMessageType = new();
 
     // Unique per process instance (see StartAsync) — unlike a consumer queue, nothing else should
     // ever read from or know about this one, so it's created fresh on every start and deleted in
@@ -65,12 +68,17 @@ internal sealed class SqsClient(
 
         var messageKeyMap = messageKeys.GetMessageKeys(); // messageType -> consumerTypes[]
 
-        // One topic per message type — declared before any queue subscribes to it below.
-        foreach (var messageType in messageKeyMap.Keys)
+        // One topic per message type — declared before any queue subscribes to it below. A Uri-addressed
+        // message has one per destination instead of a shared one (see DestinationOf).
+        foreach (var (messageType, consumerTypes) in messageKeyMap)
         {
-            var topicName = ResolveTopicName(messageType);
-            var topic = await sqsConnection.Sns.CreateTopicAsync(topicName, cancellationToken);
-            _topicArnsByMessageType[messageType] = topic.TopicArn;
+            foreach (var destination in consumerTypes.Select(c => DestinationOf(c, messageType)).Distinct())
+            {
+                if (messageType == typeof(DynamicRoutingMessage) && destination is null) continue;
+                var topicName = ResolveTopicName(messageType, destination);
+                var topic = await sqsConnection.Sns.CreateTopicAsync(topicName, cancellationToken);
+                _topicArnsByMessageType[(messageType, destination)] = topic.TopicArn;
+            }
         }
 
         // Invert messageType -> consumerTypes[] into consumerType -> messageTypes it consumes,
@@ -103,13 +111,19 @@ internal sealed class SqsClient(
                 if (perInstance) _instanceQueueUrls.TryAdd(queueUrl, true);
 
                 var queueArn = await GetQueueArnAsync(queueUrl, cancellationToken);
-                var messageTypes = group.ToArray();
-                var topicArns = messageTypes.Select(messageType => _topicArnsByMessageType[messageType]).ToArray();
+                // An activity registered for a Uri reads its own destination's topic only — the shared
+                // DynamicRoutingMessage topic would hand it every other activity's steps.
+                var messageTypes = group
+                    .Where(t => t != typeof(DynamicRoutingMessage) || DestinationOf(consumerType, t) is not null)
+                    .ToArray();
+                var topicArns = messageTypes
+                    .Select(t => _topicArnsByMessageType[(t, DestinationOf(consumerType, t))]).ToArray();
 
                 foreach (var messageType in messageTypes)
                 {
-                    if (!_queueUrlsByMessageType.TryGetValue(messageType, out var queueUrls))
-                        _queueUrlsByMessageType[messageType] = queueUrls = [];
+                    var key = (messageType, DestinationOf(consumerType, messageType));
+                    if (!_queueUrlsByMessageType.TryGetValue(key, out var queueUrls))
+                        _queueUrlsByMessageType[key] = queueUrls = [];
                     queueUrls.Add(queueUrl);
                 }
 
@@ -160,14 +174,24 @@ internal sealed class SqsClient(
     // that method, an IMessageDefinition<TMessage> registered without a name explicitly set (e.g.
     // one that only calls UseRawJsonSerializer()) falls back to the type-based default here
     // instead of resolving to a blank/null topic name.
-    private string ResolveTopicName(Type messageType)
+    // The normalized destination a consumer reads a message type on: null for every ordinary message type,
+    // and for a DynamicRoutingMessage the Uri its activity was registered under (null when it has none).
+    private string DestinationOf(Type consumerType, Type messageType)
+    {
+        if (messageType != typeof(DynamicRoutingMessage)) return null;
+        var registered = serviceProvider.GetService<IDynamicActivityRegistry>()?.GetDestination(consumerType);
+        return registered is null ? null : DestinationName.Normalize(registered);
+    }
+
+    private string ResolveTopicName(Type messageType, string destination = null)
     {
         var messageDefinition = serviceProvider.GetService(typeof(IMessageDefinition<>)
             .MakeGenericType(messageType)) as IMessageDefinition;
         var customName = messageDefinition?.MessageConfigurator.GetName();
-        return customName is { Length: > 0 }
+        var name = customName is { Length: > 0 }
             ? SqsNamingExtensions.SanitizeTopic(customName)
             : messageType.GetTopicName();
+        return destination is null ? name : SqsNamingExtensions.SanitizeTopic($"{name}-{destination}");
     }
 
     // A consumer can override its SQS queue name via IConsumerConfigurator<TConsumer>.ReceiveEndpoint(...)
@@ -469,15 +493,17 @@ internal sealed class SqsClient(
 
     // As MassTransit does: a publisher creates the topic, so publishing a message nobody consumes is not an
     // error. CreateTopic returns the existing topic when there is one.
-    public async ValueTask<string> GetOrCreateTopicArnAsync(Type messageType, CancellationToken token = default)
+    public async ValueTask<string> GetOrCreateTopicArnAsync(Type messageType, string destination = null,
+        CancellationToken token = default)
     {
-        if (_topicArnsByMessageType.TryGetValue(messageType, out var topicArn)) return topicArn;
-        var topic = await sqsConnection.Sns.CreateTopicAsync(ResolveTopicName(messageType), token);
-        return _topicArnsByMessageType.GetOrAdd(messageType, topic.TopicArn);
+        var key = (messageType, destination);
+        if (_topicArnsByMessageType.TryGetValue(key, out var topicArn)) return topicArn;
+        var topic = await sqsConnection.Sns.CreateTopicAsync(ResolveTopicName(messageType, destination), token);
+        return _topicArnsByMessageType.GetOrAdd(key, topic.TopicArn);
     }
 
-    public IReadOnlyList<string> GetQueueUrlsForMessageType(Type messageType) =>
-        _queueUrlsByMessageType.GetValueOrDefault(messageType, []);
+    public IReadOnlyList<string> GetQueueUrlsForMessageType(Type messageType, string destination = null) =>
+        _queueUrlsByMessageType.GetValueOrDefault((messageType, destination), []);
 
     public Task PublishAsync(string topicArn, string messageBody, string messageTypeName,
         string replyToQueueUrl = null, CancellationToken token = default)
