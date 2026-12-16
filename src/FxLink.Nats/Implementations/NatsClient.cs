@@ -277,19 +277,12 @@ internal sealed class NatsClient(
         $"{natsConfiguration.SubjectPrefix}._dlq.{_messageNamesByType.GetOrAdd(messageType, ResolveMessageName)}" +
         (destination is null ? "" : $".{destination}");
 
-    // The subject one consumer reads a message type on, or null when it reads none. A Uri-addressed activity
-    // reads the subject of its own destination only — the shared DynamicRoutingMessage subject would hand it
-    // every other activity's steps.
+    // The subject one consumer reads a message type on. A consumer with a destination (a Uri-addressed activity, or
+    // one configured with Destination<TMessage>) reads the subject of that destination only — the shared subject
+    // would hand it everything addressed elsewhere.
     private string SubjectOf(Type consumerType, Type messageType, bool deadLetter)
     {
-        string destination = null;
-        if (messageType == typeof(DynamicRoutingMessage))
-        {
-            var registered = serviceProvider.GetService<IDynamicActivityRegistry>()?.GetDestination(consumerType);
-            if (registered is null) return null;
-            destination = DestinationName.Normalize(registered);
-        }
-
+        var destination = ConsumerDestinations.Of(serviceProvider, consumerType, messageType);
         return deadLetter ? GetDeadLetterSubject(messageType, destination) : GetSubject(messageType, destination);
     }
 
