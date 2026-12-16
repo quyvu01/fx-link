@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FxLink.Abstractions;
 using FxLink.Azure.ServiceBus.Abstractions;
+using FxLink.Statics;
 using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Entities;
@@ -19,7 +20,7 @@ internal sealed class ServiceBusDelayMessageProvider(IServiceBusMessagingClient 
         var envelope = new Envelope<TMessage>(message, context);
         var serializedMessage = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
         // No target subscription: a delayed publish still fans out to every subscriber.
-        return client.PublishAsync(client.GetTopicName(typeof(TMessage)), serializedMessage,
+        return client.PublishAsync(client.GetTopicName(typeof(TMessage), DestinationName.Of(message)), serializedMessage,
             typeof(TMessage).AssemblyQualifiedName,
             new OutgoingOptions(MessageId: context.MessageId,
                 ScheduledEnqueueTime: DateTimeOffset.UtcNow.AddMilliseconds(delayInMs)), cancellationToken);

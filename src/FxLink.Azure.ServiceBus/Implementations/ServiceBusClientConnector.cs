@@ -73,7 +73,7 @@ internal sealed class ServiceBusClientConnector<TMessage>(
             return;
         }
 
-        var topic = client.GetTopicName(typeof(TMessage));
+        var topic = client.GetTopicName(typeof(TMessage), DestinationName.Of(message));
         await client.EnsureTopicAsync(topic, token);
 
         // Retry: back onto the topic after the backoff, targeted at the subscription that failed so no other
