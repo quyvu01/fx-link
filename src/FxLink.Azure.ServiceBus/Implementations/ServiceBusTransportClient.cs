@@ -27,7 +27,7 @@ internal sealed class ServiceBusTransportClient(
         serviceProvider.GetRequiredService<IInMemoryResponseSetter>();
 
     private readonly ConcurrentDictionary<string, ServiceBusSender> _senders = new();
-    private readonly ConcurrentDictionary<Type, string> _topicNamesByMessageType = new();
+    private readonly ConcurrentDictionary<(Type MessageType, string Destination), string> _topicNamesByMessageType = new();
     private readonly ReadySignal _ready = new();
     private readonly ConcurrentDictionary<string, bool> _knownTopics = new();
 
@@ -250,8 +250,9 @@ internal sealed class ServiceBusTransportClient(
         }
     }
 
-    public string GetTopicName(Type messageType) =>
-        _topicNamesByMessageType.GetOrAdd(messageType, topologyBuilder.ResolveTopicName);
+    public string GetTopicName(Type messageType, string destination = null) =>
+        _topicNamesByMessageType.GetOrAdd((messageType, destination),
+            key => topologyBuilder.ResolveTopicName(key.MessageType, key.Destination));
 
     public async Task PublishAsync(string topic, string messageBody, string messageTypeName,
         OutgoingOptions options = default, CancellationToken token = default)

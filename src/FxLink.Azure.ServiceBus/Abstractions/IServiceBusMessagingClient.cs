@@ -4,7 +4,10 @@ namespace FxLink.Azure.ServiceBus.Abstractions;
 internal interface IServiceBusMessagingClient
 {
     // Deterministic from the message type, so this works for a type this process only publishes.
-    string GetTopicName(Type messageType);
+    //
+    // destination (already normalized, see DestinationName) is set for a message addressed to one destination: it
+    // gets a topic of its own, which only the subscription registered for it reads.
+    string GetTopicName(Type messageType, string destination = null);
 
     // Creates the topic on first use when AutoProvision is on, so publishing what nobody consumes works.
     ValueTask EnsureTopicAsync(string topic, CancellationToken token = default);
