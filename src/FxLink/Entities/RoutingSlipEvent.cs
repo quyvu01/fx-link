@@ -1,3 +1,5 @@
+using FxLink.Abstractions;
+
 namespace FxLink.Entities;
 
 /// <summary>
@@ -57,6 +59,7 @@ public enum RoutingSlipEventKind
 /// <param name="ArgumentsJson">The activity argument as JSON.</param>
 /// <param name="DataJson">The activity log as JSON.</param>
 /// <param name="ExceptionMessage">The failure, for faulted kinds.</param>
+/// <param name="Destination">The subscription's destination: the consumer registered for it receives this event.</param>
 public record RoutingSlipEvent(
     Guid TrackingNumber,
     RoutingSlipEventKind Kind,
@@ -65,4 +68,5 @@ public record RoutingSlipEvent(
     IReadOnlyDictionary<string, object> Variables = null,
     string ArgumentsJson = null,
     string DataJson = null,
-    string ExceptionMessage = null);
+    string ExceptionMessage = null,
+    string Destination = null) : IDestinationMessage;
