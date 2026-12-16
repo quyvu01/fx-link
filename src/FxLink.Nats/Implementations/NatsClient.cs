@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using FxLink.Abstractions;
@@ -512,7 +513,7 @@ internal sealed class NatsClient(
                 "message scheduling.");
 
         // Rounded up to whole seconds — the schedule header only carries second precision.
-        var at = DateTime.UtcNow.Add(delay).AddSeconds(1).ToString("yyyy-MM-ddTHH:mm:ssZ");
+        var at = DateTime.UtcNow.Add(delay).AddSeconds(1).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
         var ack = await natsConnection.JetStream.PublishAsync(
             $"{natsConfiguration.SubjectPrefix}._sched.{Guid.NewGuid():N}", messageBody,
             serializer: NatsUtf8PrimitivesSerializer<string>.Default,
