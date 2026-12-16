@@ -174,14 +174,10 @@ internal sealed class SqsClient(
     // that method, an IMessageDefinition<TMessage> registered without a name explicitly set (e.g.
     // one that only calls UseRawJsonSerializer()) falls back to the type-based default here
     // instead of resolving to a blank/null topic name.
-    // The normalized destination a consumer reads a message type on: null for every ordinary message type,
-    // and for a DynamicRoutingMessage the Uri its activity was registered under (null when it has none).
-    private string DestinationOf(Type consumerType, Type messageType)
-    {
-        if (messageType != typeof(DynamicRoutingMessage)) return null;
-        var registered = serviceProvider.GetService<IDynamicActivityRegistry>()?.GetDestination(consumerType);
-        return registered is null ? null : DestinationName.Normalize(registered);
-    }
+    // The normalized destination a consumer reads a message type on: null for an ordinary message type, the Uri an
+    // activity was registered under, or the one a consumer was configured with (Destination<TMessage>).
+    private string DestinationOf(Type consumerType, Type messageType) =>
+        ConsumerDestinations.Of(serviceProvider, consumerType, messageType);
 
     private string ResolveTopicName(Type messageType, string destination = null)
     {
