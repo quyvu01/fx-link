@@ -25,6 +25,12 @@ internal sealed class RoutingSlipPublisher<TArgument>(IPublisher publisher)
         await publisher.PublishAsync(argument, options, token);
     }
 
+    public async Task PublishAsync(TArgument argument, CancellationToken token = default)
+    {
+        if (Context is { } context) publisher.SetContext(context);
+        await publisher.PublishAsync(argument, token);
+    }
+
     public IContext Context { get; private set; }
 
     public void SetContext(IContext context) => Context = context;

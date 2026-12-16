@@ -144,13 +144,13 @@ internal class RoutingSlipConsumer<TVariable>(
                 var result = await executeActivityArgProxy.ExecuteAsync(argument, slip.Context, token);
                 if (result.IsCompleted)
                 {
-                    await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompleted, consumerType, argument);
+                    await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompleted, consumerType, argument, token: token);
                     await PublishNextAsync(slip, token);
                     return;
                 }
 
                 await PublishEventAsync(slip, RoutingSlipEventKind.ActivityFaulted, consumerType, argument,
-                    exception: result.Exception);
+                    exception: result.Exception, token: token);
                 logger.LogWarning(result.Exception,
                     "[RoutingSlipConsumer] Execute faulted for {ArgumentType} on routing slip " +
                     "{CorrelationId}; starting compensate.", argumentType.Name, slip.Context.CorrelationId);
@@ -170,13 +170,13 @@ internal class RoutingSlipConsumer<TVariable>(
                     ActivityLogEntry[] updatedActivityLog = [.. slip.ActivityLogs ?? [], completedEntry];
 
                     await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompleted, consumerType, argument,
-                        completedEntry.LogJson);
+                        completedEntry.LogJson, token: token);
                     await PublishNextAsync(slip with { ActivityLogs = updatedActivityLog }, token);
                     return;
                 }
 
                 await PublishEventAsync(slip, RoutingSlipEventKind.ActivityFaulted, consumerType, argument,
-                    exception: result.Exception);
+                    exception: result.Exception, token: token);
                 logger.LogWarning(result.Exception,
                     "[RoutingSlipConsumer] Execute faulted for {ArgumentType} on routing slip " +
                     "{CorrelationId}; starting compensate.", argumentType.Name, slip.Context.CorrelationId);
@@ -196,7 +196,7 @@ internal class RoutingSlipConsumer<TVariable>(
         {
             logger.LogInformation("[RoutingSlipConsumer] Routing slip {CorrelationId} completed.",
                 context.CorrelationId);
-            await PublishEventAsync(slip, RoutingSlipEventKind.Completed);
+            await PublishEventAsync(slip, RoutingSlipEventKind.Completed, token: token);
             return;
         }
 
@@ -263,14 +263,14 @@ internal class RoutingSlipConsumer<TVariable>(
                 "[RoutingSlipConsumer] Compensate faulted for {LogType} on routing slip {TrackingNumber}; " +
                 "the rollback is stopped.", logType.Name, slip.TrackingNumber);
             await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompensationFailed, consumerType,
-                logJson: logEntry.LogJson, exception: compensateResult.Exception);
+                logJson: logEntry.LogJson, exception: compensateResult.Exception, token: token);
             await PublishEventAsync(slip, RoutingSlipEventKind.CompensationFailed,
-                exception: compensateResult.Exception);
+                exception: compensateResult.Exception, token: token);
             return;
         }
 
         await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompensated, consumerType,
-            logJson: logEntry.LogJson);
+            logJson: logEntry.LogJson, token: token);
         await PublishCompensateAsync(slip, token);
     }
 
@@ -283,7 +283,7 @@ internal class RoutingSlipConsumer<TVariable>(
         {
             logger.LogInformation("[RoutingSlipConsumer] Routing slip {CorrelationId} compensated.",
                 context.CorrelationId);
-            await PublishEventAsync(slip, RoutingSlipEventKind.Faulted);
+            await PublishEventAsync(slip, RoutingSlipEventKind.Faulted, token: token);
             return;
         }
 
