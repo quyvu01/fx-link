@@ -10,6 +10,6 @@ namespace FxLink.RabbitMq.Abstractions;
 /// </summary>
 internal interface IRabbitMqDelayTopology
 {
-    Task DeclareTopologyAsync(IChannel channel, Type messageType, string queueName,
+    Task DeclareTopologyAsync(IChannel channel, string exchangeName, string queueName,
         CancellationToken cancellationToken = default);
 }

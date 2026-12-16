@@ -8,6 +8,7 @@ using FxLink.RabbitMq.Abstractions;
 using FxLink.RabbitMq.Entities;
 using FxLink.RabbitMq.Extensions;
 using FxLink.RabbitMq.Registries;
+using FxLink.Statics;
 using Microsoft.Extensions.DependencyInjection;
 using RabbitMQ.Client;
 
@@ -22,10 +23,9 @@ internal sealed class RabbitMqDelayMessageProvider(IRabbitMqClient client, IServ
 {
     private const string DelayedMessageExchangeType = "x-delayed-message";
 
-    public async Task DeclareTopologyAsync(IChannel channel, Type messageType, string queueName,
+    public async Task DeclareTopologyAsync(IChannel channel, string exchangeName, string queueName,
         CancellationToken cancellationToken = default)
     {
-        var exchangeName = GetExchangeName(messageType);
         var delayExchange = exchangeName.GetDelayExchangeName();
         await channel.ExchangeDeclareAsync(delayExchange, DelayedMessageExchangeType,
             durable: serviceProvider.GetRequiredService<IRabbitMqConfiguration>().Durable,
@@ -55,7 +55,7 @@ internal sealed class RabbitMqDelayMessageProvider(IRabbitMqClient client, IServ
         var envelope = new Envelope<TMessage>(message, context);
         var serializedMessage = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
         var messageBytes = Encoding.UTF8.GetBytes(serializedMessage);
-        var exchangeName = GetExchangeName(typeof(TMessage));
+        var exchangeName = GetExchangeName(typeof(TMessage)).WithDestination(DestinationName.Of(message));
         var delayExchange = exchangeName.GetDelayExchangeName();
         // mandatory: false — the delayed-message-exchange plugin always reports NO_ROUTE for a
         // delayed publish (routing only happens after the delay elapses), even when the message

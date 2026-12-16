@@ -50,13 +50,25 @@ internal static class RabbitMqNamingExtensions
         // A generic message needs its whole name: the last segment alone is the same for X, Fault<X> and
         // IJobCompleted<X>, and one queue cannot dead-letter to three exchanges. Non-generic names are kept
         // as they were, so queues that already exist keep matching.
-        internal string RetryConsumerName(Type exchangeType) => exchangeType.IsGenericType
-            ? $"{consumerName}.retry.{GetSafeTypeName(exchangeType).ToLowerInvariant()}"
-            : $"{consumerName}.retry.{exchangeType.GetExchangeName().Split('.').LastOrDefault()}";
+        //
+        // An addressed message adds its destination: its retry exchange is a different one, and a queue
+        // cannot be declared again with another x-dead-letter-exchange.
+        internal string RetryConsumerName(Type exchangeType, string destination = null)
+        {
+            var name = exchangeType.IsGenericType
+                ? $"{consumerName}.retry.{GetSafeTypeName(exchangeType).ToLowerInvariant()}"
+                : $"{consumerName}.retry.{exchangeType.GetExchangeName().Split('.').LastOrDefault()}";
+            return destination is null ? name : $"{name}.{destination}";
+        }
     }
 
     extension(string exchangeName)
     {
+        // destination is already normalized (DestinationName.Normalize): an addressed message gets an exchange
+        // of its own, and its retry/dead-letter/delay exchanges follow from that name like any other.
+        internal string WithDestination(string destination) =>
+            destination is null ? exchangeName : $"{exchangeName}.{destination}";
+
         internal string GetRetryExchangeName() => $"{exchangeName}.retry";
         internal string GetDeadLetterExchangeName() => $"{exchangeName}.deadletter";
         internal string GetDelayExchangeName() => $"{exchangeName}.delay";

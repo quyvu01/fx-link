@@ -1,3 +1,5 @@
+using FxLink.Abstractions;
+
 namespace FxLink.Entities;
 
 // The single, statically-known wire type for every URI-addressed (dynamic) routing-slip step.
@@ -7,4 +9,4 @@ namespace FxLink.Entities;
 // understand URIs at all. Which real activity a given message belongs to is resolved one level
 // down, inside RoutingSlipConsumer, the same way ActivityLogEntry already lets several
 // compensate-capable activities share one fanout exchange and self-filter by identity.
-public sealed record DynamicRoutingMessage(string Destination, string Json);
+public sealed record DynamicRoutingMessage(string Destination, string Json) : IDestinationMessage;
