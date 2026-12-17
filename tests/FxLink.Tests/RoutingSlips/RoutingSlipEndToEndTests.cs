@@ -50,6 +50,8 @@ public class RoutingSlipEndToEndTests
         private readonly ConcurrentQueue<string> _events = new();
         public bool BFailsToCompensate { get; set; }
         public bool CFaults { get; set; } = true;
+        public bool BTerminates { get; set; }
+        public bool CTerminates { get; set; }
         public string[] Events => [.. _events];
         public void Add(string value) => _events.Enqueue(value);
 
@@ -90,7 +92,9 @@ public class RoutingSlipEndToEndTests
             CancellationToken token = default)
         {
             recorder.Add("execute B");
-            return Task.FromResult(context.Completed(new LogB { Name = context.Argument.Name }));
+            return Task.FromResult(recorder.BTerminates
+                ? context.Terminate()
+                : context.Completed(new LogB { Name = context.Argument.Name }));
         }
 
         public Task<ICompensatedResult> CompensateAsync(ICompensateContext<LogB> context,
@@ -108,6 +112,7 @@ public class RoutingSlipEndToEndTests
         public Task<IExecuteResult> ExecuteAsync(IExecuteContext<StepC> context, CancellationToken token = default)
         {
             recorder.Add("execute C");
+            if (recorder.CTerminates) return Task.FromResult(context.Terminate());
             return Task.FromResult(recorder.CFaults
                 ? context.Fault(new InvalidOperationException("C failed"))
                 : context.Completed());
@@ -244,6 +249,52 @@ public class RoutingSlipEndToEndTests
                 RoutingSlipEventKind.CompensationFailed], ignoreOrder: true);
         recorder.SlipEvents.Single(e => e.Kind == RoutingSlipEventKind.ActivityCompensationFailed).ExceptionMessage
             .ShouldBe("cannot undo B");
+    }
+
+    [Fact]
+    public async Task An_activity_with_a_log_that_terminates_skips_the_rest_and_the_slip_still_completes()
+    {
+        var recorder = new Recorder { BTerminates = true };
+        await using var provider = Build(recorder);
+
+        await RunAsync(provider, subscribe: true);
+
+        // C never runs and nothing is compensated: a terminated slip did not fail.
+        (await WaitForAsync(recorder, 3)).ShouldBe(["execute A", "execute B"]);
+        (await WaitForEventsAsync(recorder, 4)).ShouldBe(
+            [RoutingSlipEventKind.ActivityCompleted, RoutingSlipEventKind.ActivityCompleted,
+                RoutingSlipEventKind.Terminated, RoutingSlipEventKind.Completed], ignoreOrder: true);
+        var terminated = recorder.SlipEvents.Single(e => e.Kind == RoutingSlipEventKind.Terminated);
+        terminated.ActivityName.ShouldBe("ActivityB");
+        terminated.SkippedSteps.ShouldBe([nameof(StepC)]);
+        recorder.SlipEvents.Select(e => e.ActivityName).ShouldContain("ActivityB");
+    }
+
+    [Fact]
+    public async Task An_activity_without_a_log_that_terminates_ends_the_slip_the_same_way()
+    {
+        var recorder = new Recorder { CTerminates = true };
+        await using var provider = Build(recorder);
+
+        await RunAsync(provider, subscribe: true);
+
+        (await WaitForAsync(recorder, 3)).ShouldBe(["execute A", "execute B", "execute C"]);
+        (await WaitForEventsAsync(recorder, 5)).ShouldBe(
+            [RoutingSlipEventKind.ActivityCompleted, RoutingSlipEventKind.ActivityCompleted,
+                RoutingSlipEventKind.ActivityCompleted, RoutingSlipEventKind.Terminated,
+                RoutingSlipEventKind.Completed], ignoreOrder: true);
+        recorder.SlipEvents.Single(e => e.Kind == RoutingSlipEventKind.Terminated).SkippedSteps.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_terminated_slip_is_over_for_a_subscription_that_only_asked_for_the_end()
+    {
+        var recorder = new Recorder { BTerminates = true };
+        await using var provider = Build(recorder);
+
+        await RunAsync(provider, subscribe: true, events: RoutingSlipEventKind.Completed);
+
+        (await WaitForEventsAsync(recorder, 1)).ShouldBe([RoutingSlipEventKind.Completed]);
     }
 
     [Fact]

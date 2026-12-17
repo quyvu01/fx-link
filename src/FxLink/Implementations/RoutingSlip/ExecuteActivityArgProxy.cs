@@ -34,7 +34,7 @@ internal class ExecuteActivityProxy<TArgument>(IExecuteActivity<TArgument> activ
         }
         catch (Exception e)
         {
-            var result = new ExecuteResult(false);
+            var result = new ExecuteResult(ExecuteResultState.Faulted);
             result.Fault(e);
             return result;
         }
@@ -58,11 +58,11 @@ internal class ExecuteActivityProxy<TArgument, TLog>(IExecuteActivity<TArgument,
         {
             var executeContext = new ExecuteContext<TArgument, TLog>((TArgument)argument, context);
             var result = await ExecuteAsync(executeContext, token);
-            return new ExecuteResultWithLog(result.IsCompleted, result.Log, result.Exception);
+            return new ExecuteResultWithLog(result.ExecuteResultState, result.Log, result.Exception);
         }
         catch (Exception e)
         {
-            return new ExecuteResultWithLog(false, null, e);
+            return new ExecuteResultWithLog(ExecuteResultState.Faulted, null, e);
         }
     }
 
