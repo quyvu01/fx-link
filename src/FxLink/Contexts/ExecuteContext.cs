@@ -14,15 +14,17 @@ internal class ExecuteContext<TArgument> : AbstractContext, IExecuteContext<TArg
 
     public IExecuteResult Fault(Exception exception = null)
     {
-        var executionResult = new ExecuteResult(false);
+        var executionResult = new ExecuteResult(ExecuteResultState.Faulted);
         var finalException = exception ?? new RoutingSlipException.ExecuteFaultedWithoutException(typeof(TArgument));
         executionResult.Fault(finalException);
         return executionResult;
     }
 
+    public IExecuteResult Terminate() => new ExecuteResult(ExecuteResultState.Terminated);
+
     public TArgument Argument { get; }
 
-    public IExecuteResult Completed() => new ExecuteResult(true);
+    public IExecuteResult Completed() => new ExecuteResult(ExecuteResultState.Completed);
 }
 
 internal sealed class ExecuteContext<TArgument, TLog> : AbstractContext, IExecuteContext<TArgument, TLog>
@@ -36,14 +38,16 @@ internal sealed class ExecuteContext<TArgument, TLog> : AbstractContext, IExecut
 
     public IExecuteResult<TLog> Fault(Exception exception = null)
     {
-        var executionResult = new ExecuteResult<TLog>(false, null);
+        var executionResult = new ExecuteResult<TLog>(ExecuteResultState.Faulted);
         var finalException = exception ?? new RoutingSlipException.ExecuteFaultedWithoutException(typeof(TArgument));
         executionResult.Fault(finalException);
         return executionResult;
     }
 
+    public IExecuteResult<TLog> Terminate() => new ExecuteResult<TLog>(ExecuteResultState.Terminated);
+
     public TArgument Argument { get; }
     public TLog Log { get; private set; }
 
-    public IExecuteResult<TLog> Completed(TLog logs) => new ExecuteResult<TLog>(true, logs);
+    public IExecuteResult<TLog> Completed(TLog logs) => new ExecuteResult<TLog>(ExecuteResultState.Completed, logs);
 }

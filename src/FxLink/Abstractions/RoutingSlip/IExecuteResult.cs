@@ -2,7 +2,7 @@ namespace FxLink.Abstractions.RoutingSlip;
 
 public interface IExecuteResult
 {
-    bool IsCompleted { get; }
+    ExecuteResultState ExecuteResultState { get; }
     Exception Exception { get; }
 }
 

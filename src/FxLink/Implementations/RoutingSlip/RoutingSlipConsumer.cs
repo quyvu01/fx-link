@@ -142,10 +142,17 @@ internal class RoutingSlipConsumer<TVariable>(
             case ExecuteActivityArgProxy executeActivityArgProxy:
             {
                 var result = await executeActivityArgProxy.ExecuteAsync(argument, slip.Context, token);
-                if (result.IsCompleted)
+                if (result.ExecuteResultState is ExecuteResultState.Completed)
                 {
-                    await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompleted, consumerType, argument, token: token);
+                    await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompleted, consumerType, argument,
+                        token: token);
                     await PublishNextAsync(slip, token);
+                    return;
+                }
+
+                if (result.ExecuteResultState is ExecuteResultState.Terminated)
+                {
+                    await TerminateAsync(slip, consumerType, argument, token);
                     return;
                 }
 
@@ -160,7 +167,7 @@ internal class RoutingSlipConsumer<TVariable>(
             case ExecuteActivityArgLogProxy executeActivityArgLogProxy:
             {
                 var result = await executeActivityArgLogProxy.ExecuteAsync(argument, slip.Context, token);
-                if (result.IsCompleted)
+                if (result.ExecuteResultState is ExecuteResultState.Completed)
                 {
                     var completedEntry = new ActivityLogEntry(
                         argumentType.AssemblyQualifiedName,
@@ -175,6 +182,12 @@ internal class RoutingSlipConsumer<TVariable>(
                     return;
                 }
 
+                if (result.ExecuteResultState is ExecuteResultState.Terminated)
+                {
+                    await TerminateAsync(slip, consumerType, argument, token);
+                    return;
+                }
+
                 await PublishEventAsync(slip, RoutingSlipEventKind.ActivityFaulted, consumerType, argument,
                     exception: result.Exception, token: token);
                 logger.LogWarning(result.Exception,
@@ -186,6 +199,23 @@ internal class RoutingSlipConsumer<TVariable>(
             default:
                 throw new RoutingSlipException.ActivityNotResolved(consumerType, argumentType, slip.TrackingNumber);
         }
+    }
+
+    // The activity asked to end the slip: it counts as completed (as in MassTransit), its steps after it are skipped, and
+    // the slip then completes like any other. Nothing is compensated, there is no fault. Completed is therefore still the
+    // last event of every slip that did not fault, and Terminated says that it ended early and what it skipped.
+    private async Task TerminateAsync(SlipData slip, Type consumerType, object argument, CancellationToken token)
+    {
+        var skipped = slip.RemainingItineraries?.Select(step =>
+            Type.GetType(step.AssemblyQualifiedName)?.Name ?? step.AssemblyQualifiedName).ToArray() ?? [];
+        logger.LogInformation(
+            "[RoutingSlipConsumer] {Activity} terminated routing slip {TrackingNumber}; skipping {Count} step(s).",
+            consumerType.Name, slip.TrackingNumber, skipped.Length);
+
+        await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompleted, consumerType, argument, token: token);
+        await PublishEventAsync(slip, RoutingSlipEventKind.Terminated, consumerType, argument, skippedSteps: skipped,
+            token: token);
+        await PublishNextAsync(slip with { RemainingItineraries = [] }, token);
     }
 
     private async Task PublishNextAsync(SlipData slip, CancellationToken token = default)
@@ -307,7 +337,8 @@ internal class RoutingSlipConsumer<TVariable>(
     // moves on, as MassTransit does: a retry of the delivery can send the same event again, but a slip that moved
     // on can never be missing its event. A failure to publish is logged and never touches the slip itself.
     private async Task PublishEventAsync(SlipData slip, RoutingSlipEventKind kind, Type activityType = null,
-        object argument = null, string logJson = null, Exception exception = null, CancellationToken token = default)
+        object argument = null, string logJson = null, Exception exception = null, IReadOnlyList<string> skippedSteps = null,
+        CancellationToken token = default)
     {
         if (slip.Subscription is not { } subscription || (subscription.Events & kind) == 0) return;
         try
@@ -318,7 +349,7 @@ internal class RoutingSlipConsumer<TVariable>(
                 argument is null
                     ? null
                     : JsonSerializer.Serialize(argument, argument.GetType(), MessagingConstants.JsonSerializerOptions),
-                logJson, exception?.Message, subscription.Queue.ToString());
+                logJson, exception?.Message, subscription.Queue.ToString(), skippedSteps);
 
             // Its own headers, not the slip's: the itinerary and the activity log are not for the subscriber.
             var publisher = services.GetRequiredService<IRoutingSlipPublisher<RoutingSlipEvent>>();

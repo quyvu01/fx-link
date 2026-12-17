@@ -35,8 +35,7 @@ public class TestOrderConsumer(ILogger<TestOrderConsumer> logger, IRoutingSlipEx
 
             cfg.AddTrackingNumber(Id.New());
 
-            cfg.AddSubscription(new Uri("queue:reverse-inventory-subscription"),
-                RoutingSlipEventKind.ActivityCompleted | RoutingSlipEventKind.Completed);
+            cfg.AddSubscription(new Uri("queue:reverse-inventory-subscription"));
         }, context, token);
     }
 }

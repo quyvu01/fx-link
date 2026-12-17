@@ -4,9 +4,10 @@ namespace FxLink.Contexts;
 
 public interface IExecuteContext<out TArgument> : IContext where TArgument : class
 {
-    IExecuteResult Fault(Exception exception = null);
     TArgument Argument { get; }
     IExecuteResult Completed();
+    IExecuteResult Fault(Exception exception = null);
+    IExecuteResult Terminate();
 }
 
 public interface IExecuteContext<out TArgument, TLog> : IContext
@@ -16,4 +17,5 @@ public interface IExecuteContext<out TArgument, TLog> : IContext
     TLog Log { get; }
     IExecuteResult<TLog> Completed(TLog logs);
     IExecuteResult<TLog> Fault(Exception exception = null);
+    IExecuteResult<TLog> Terminate();
 }

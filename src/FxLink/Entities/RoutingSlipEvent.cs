@@ -26,7 +26,10 @@ public enum RoutingSlipEventKind
     /// <summary>The rollback itself failed and stopped: the activities not yet compensated stay as they are.</summary>
     CompensationFailed = 8,
 
-    /// <summary>The routing slip was terminated.</summary>
+    /// <summary>
+    /// An activity ended the routing slip early: the steps after it are skipped (<see cref="RoutingSlipEvent.SkippedSteps"/>).
+    /// It is not the end of the slip, <see cref="Completed"/> follows it, as after any slip that did not fault.
+    /// </summary>
     Terminated = 16,
 
     /// <summary>The routing slip itinerary was revised.</summary>
@@ -62,6 +65,7 @@ public enum RoutingSlipEventKind
 /// <param name="DataJson">The activity log as JSON.</param>
 /// <param name="ExceptionMessage">The failure, for faulted kinds.</param>
 /// <param name="Destination">The subscription's destination: the consumer registered for it receives this event.</param>
+/// <param name="SkippedSteps">For <c>Terminated</c>: the arguments of the steps that were skipped, in order.</param>
 public record RoutingSlipEvent(
     Guid TrackingNumber,
     RoutingSlipEventKind Kind,
@@ -71,4 +75,5 @@ public record RoutingSlipEvent(
     string ArgumentsJson = null,
     string DataJson = null,
     string ExceptionMessage = null,
-    string Destination = null) : IDestinationMessage;
+    string Destination = null,
+    IReadOnlyList<string> SkippedSteps = null) : IDestinationMessage;
