@@ -310,7 +310,8 @@ internal sealed class SqsClient(
                 continue;
             }
 
-            if (response.Messages.Count == 0) continue;
+            // AWSSDK 4 leaves an empty collection null instead of empty.
+            if (response.Messages is not { Count: > 0 }) continue;
 
             await Task.WhenAll(response.Messages.Select(message =>
                 ProcessAndDeleteAsync(queueUrl, message, consumerType, messageTypes, token)));
@@ -322,7 +323,7 @@ internal sealed class SqsClient(
     {
         try
         {
-            var messageTypeName = message.MessageAttributes.TryGetValue("MessageType", out var attribute)
+            var messageTypeName = message.MessageAttributes?.TryGetValue("MessageType", out var attribute) is true
                 ? attribute.StringValue
                 : null;
             if (ResolveConsumedMessageType(messageTypeName, messageTypes) is { } messageType)
@@ -430,7 +431,8 @@ internal sealed class SqsClient(
                 continue;
             }
 
-            if (response.Messages.Count == 0) continue;
+            // AWSSDK 4 leaves an empty collection null instead of empty.
+            if (response.Messages is not { Count: > 0 }) continue;
 
             await Task.WhenAll(response.Messages.Select(message =>
                 ProcessAndDeleteResponseAsync(queueUrl, message, token)));
@@ -441,7 +443,7 @@ internal sealed class SqsClient(
     {
         try
         {
-            if (message.MessageAttributes.TryGetValue("MessageType", out var attribute) &&
+            if (message.MessageAttributes?.TryGetValue("MessageType", out var attribute) is true &&
                 attribute.StringValue is { Length: > 0 } messageTypeName)
             {
                 // Only a Result<TResponse> some request in this process is waiting on — never Type.GetType.

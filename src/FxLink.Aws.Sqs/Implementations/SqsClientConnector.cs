@@ -116,7 +116,7 @@ internal sealed class SqsClientConnector<TMessage>(
         using var scope = serviceProvider.CreateScope();
         var serverConnector = scope.ServiceProvider.GetRequiredService<IConsumerConnector<TMessage>>();
         var headers = envelope.Context.Headers;
-        if (message.MessageAttributes.TryGetValue("ReplyTo", out var replyTo) &&
+        if (message.MessageAttributes?.TryGetValue("ReplyTo", out var replyTo) is true &&
             replyTo.StringValue is { Length: > 0 } replyQueueUrl)
             headers.Set(MessagingConstants.Headers.ReplyToKey, replyQueueUrl);
         var consumerContext = new ConsumeContext<TMessage>(envelope.Message, headers, envelope.Context.CorrelationId,
