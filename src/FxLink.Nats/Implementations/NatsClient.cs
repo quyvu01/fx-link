@@ -388,7 +388,7 @@ internal sealed class NatsClient(
         return connectorType is null ? null : (AbstractNatsConnector)serviceProvider.GetRequiredService(connectorType);
     }
 
-    private AbstractNatsConnector ResolveConsumedConnector(NatsJSMsg<string> message)
+    private AbstractNatsConnector ResolveConsumedConnector(INatsJSMsg<string> message)
     {
         var messageType = _messageTypesBySubject.GetValueOrDefault(message.Subject) ??
                           _messageTypeResolver.Resolve(GetMessageTypeHeader(message.Headers));
@@ -401,7 +401,7 @@ internal sealed class NatsClient(
     private static string GetMessageTypeHeader(NatsHeaders headers) =>
         headers is not null && headers.TryGetValue(MessageTypeHeader, out var values) ? values.ToString() : null;
 
-    private async Task ProcessAndAckAsync(NatsJSMsg<string> message, Type consumerType, CancellationToken token)
+    private async Task ProcessAndAckAsync(INatsJSMsg<string> message, Type consumerType, CancellationToken token)
     {
         try
         {

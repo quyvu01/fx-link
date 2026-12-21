@@ -13,6 +13,8 @@
         </PackageReference>
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="8.0.22"/>
         <PackageReference Include="Serilog" Version="4.3.1"/>
+        <!-- Serilog.AspNetCore 10.0.0 pulls System.Text.Json 10.0.0 (GHSA-jhxf-6qff-p2jg); pinned to a patched version. -->
+        <PackageReference Include="System.Text.Json" Version="10.0.16"/>
         <PackageReference Include="Serilog.AspNetCore" Version="10.0.0"/>
         <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1"/>
         <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2"/>

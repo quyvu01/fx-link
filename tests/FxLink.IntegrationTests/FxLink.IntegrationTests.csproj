@@ -18,6 +18,8 @@
         <PackageReference Include="Shouldly" Version="4.2.1"/>
         <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.0"/>
         <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="8.0.0"/>
+        <!-- Logging.Console 8.0.0 pulls System.Text.Json 8.0.0 (GHSA-hh2w-p6rv-4g7w); pinned to a patched version. -->
+        <PackageReference Include="System.Text.Json" Version="8.0.6"/>
     </ItemGroup>
 
     <ItemGroup>
