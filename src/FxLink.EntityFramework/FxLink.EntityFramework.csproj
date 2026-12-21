@@ -3,7 +3,7 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <TargetFrameworks>net10.0;net9.0;net8.0</TargetFrameworks>
         <LangVersion>default</LangVersion>
-        <Version>4.0.0</Version>
+        <Version>4.0.1</Version>
         <Authors>Quy Vu</Authors>
         <PackageId>FxLink.EntityFramework</PackageId>
         <Description>EF Core backend for FxLink's reliable-messaging patterns (Outbox, Inbox) and state machine persistence</Description>
@@ -24,13 +24,26 @@
         <None Include="NUGET.md" Pack="true" PackagePath="\README.md"/>
     </ItemGroup>
 
-    <ItemGroup>
-        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="[8.0.0, )"/>
-        <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="[8.0.0, )"/>
+    <!-- EF Core is referenced per target framework, each with a floor on that TFM's own major version.
+         A single floor of 8.0.0 made every TFM restore (and compile against) EF Core 8.0.0, so the net10.0
+         build bound to EF 8 signatures; ExecuteDelete/ExecuteUpdate moved from RelationalQueryableExtensions
+         (Relational assembly) to EntityFrameworkQueryableExtensions (EF Core 10), so that binary threw
+         MissingMethodException at runtime on EF Core 10 while the build stayed green. -->
+    <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="[8.0.0, 9.0.0)"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="[8.0.0, 9.0.0)"/>
         <!-- Microsoft.EntityFrameworkCore 8.0.0's own floor pulls in a vulnerable transitive version
              (GHSA-qj66-m88j-hmgj); pinned up directly so a consumer restoring at the lowest allowed
              version doesn't get it. -->
         <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="[8.0.1, )"/>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
+        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="[9.0.0, 10.0.0)"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="[9.0.0, 10.0.0)"/>
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="[10.0.0, )"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="[10.0.0, )"/>
     </ItemGroup>
 
     <ItemGroup>
