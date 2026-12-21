@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <ImplicitUsings>enable</ImplicitUsings>
-        <TargetFrameworks>net10.0;net9.0;net8.0</TargetFrameworks>
+        <TargetFrameworks>net11.0;net10.0;net9.0;net8.0</TargetFrameworks>
         <LangVersion>default</LangVersion>
         <Version>4.0.0</Version>
         <Authors>Quy Vu</Authors>
@@ -25,12 +25,22 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="[8.0.0, )"/>
-        <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="[8.0.0, )"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="[8.0.0, )" Condition="'$(TargetFramework)' == 'net8.0'"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="[8.0.0, )" Condition="'$(TargetFramework)' == 'net8.0'"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="[9.0.0, )" Condition="'$(TargetFramework)' == 'net9.0'"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="[9.0.0, )" Condition="'$(TargetFramework)' == 'net9.0'"/>
+        <!-- Each TFM must compile against its own EF Core major: ExecuteDeleteAsync moved from
+             RelationalQueryableExtensions (EF 8/9) to EntityFrameworkQueryableExtensions (EF 10), so a
+             net10.0 build compiled against EF 8 throws MissingMethodException under an EF 10 app. -->
+        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="[10.0.0, )" Condition="'$(TargetFramework)' == 'net10.0'"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="[10.0.0, )" Condition="'$(TargetFramework)' == 'net10.0'"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="[11.0.0, )" Condition="'$(TargetFramework)' == 'net11.0'"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="[11.0.0, )" Condition="'$(TargetFramework)' == 'net11.0'"/>
         <!-- Microsoft.EntityFrameworkCore 8.0.0's own floor pulls in a vulnerable transitive version
              (GHSA-qj66-m88j-hmgj); pinned up directly so a consumer restoring at the lowest allowed
-             version doesn't get it. -->
-        <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="[8.0.1, )"/>
+             version doesn't get it. Only net8.0 needs the pin: the net9/10/11 EF Core floors already pull
+             a newer Caching.Memory, and pinning 8.0.1 there would be a package downgrade (NU1605). -->
+        <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="[8.0.1, )" Condition="'$(TargetFramework)' == 'net8.0'"/>
     </ItemGroup>
 
     <ItemGroup>

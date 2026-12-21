@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFrameworks>net11.0;net10.0;net9.0;net8.0</TargetFrameworks>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>disable</Nullable>
         <IsPackable>false</IsPackable>
@@ -15,10 +15,15 @@
             <PrivateAssets>all</PrivateAssets>
         </PackageReference>
         <PackageReference Include="Shouldly" Version="4.2.1"/>
-        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.29"/>
+        <!-- Sqlite must match the EF Core major the library is compiled against for each TFM, so the inbox
+             cleanup test exercises the real ExecuteDeleteAsync binding on EF 8, 9 and 10. -->
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.29" Condition="'$(TargetFramework)' == 'net8.0'"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.0" Condition="'$(TargetFramework)' == 'net9.0'"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.0" Condition="'$(TargetFramework)' == 'net10.0'"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'"/>
         <!-- Microsoft.EntityFrameworkCore.Sqlite 8.0.29 pulls a vulnerable SQLitePCLRaw.lib.e_sqlite3
-             (GHSA-2m69-gcr7-jv3q); pinned up directly. -->
-        <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="[2.1.13, )"/>
+             (GHSA-2m69-gcr7-jv3q); pinned up directly (not on net11.0: EF Sqlite 11 already brings SQLitePCLRaw 3.x). -->
+        <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="[2.1.13, )" Condition="'$(TargetFramework)' != 'net11.0'"/>
     </ItemGroup>
 
     <ItemGroup>
