@@ -91,7 +91,9 @@ internal sealed class NatsClient(
             foreach (var group in messageTypesByConsumerType)
             {
                 var consumerType = group.Key;
-                var consumerName = ResolveConsumerName(consumerType);
+                var endpoint = ResolveEndpoint(consumerType);
+                var consumerName = ResolveConsumerName(consumerType, endpoint);
+                var deleteOnIdle = endpoint?.DeleteOnIdleTime ?? default;
                 var messageTypes = group.ToArray();
                 foreach (var messageType in messageTypes)
                     if (SubjectOf(consumerType, messageType, false) is { } subject)
@@ -104,15 +106,15 @@ internal sealed class NatsClient(
                     var instanceId = serviceProvider.GetRequiredService<ServiceInstanceIdentity>().Id;
                     consumerName = $"{consumerName}-{instanceId:N}";
                     await ProvisionConsumerAsync(consumerName, SubjectsOf(consumerType, messageTypes, false),
-                        cancellationToken, IInstanceConsumer.EndpointIdleTimeout);
+                        cancellationToken, deleteOnIdle == default ? IInstanceConsumer.EndpointIdleTimeout : deleteOnIdle);
                     _instanceConsumers.TryAdd(consumerName, true);
                 }
                 else if (natsConfiguration.AutoProvision)
                 {
                     await ProvisionConsumerAsync(consumerName,
-                        SubjectsOf(consumerType, messageTypes, false), cancellationToken);
+                        SubjectsOf(consumerType, messageTypes, false), cancellationToken, deleteOnIdle);
                     await ProvisionConsumerAsync(consumerName.DeadLetterConsumerName(),
-                        SubjectsOf(consumerType, messageTypes, true), cancellationToken);
+                        SubjectsOf(consumerType, messageTypes, true), cancellationToken, deleteOnIdle);
                 }
                 else
                 {
@@ -255,17 +257,17 @@ internal sealed class NatsClient(
             : messageType.GetSubjectName();
     }
 
-    // A consumer can override its durable name via IConsumerConfigurator<TConsumer>.ReceiveEndpoint(...).
-    private string ResolveConsumerName(Type consumerType)
-    {
-        var consumerConfiguration = serviceProvider
-                .GetRequiredService(typeof(IConsumerConfiguratorResolver<>).MakeGenericType(consumerType)) as
-            IConsumerConfiguratorResolver;
-        var customName = consumerConfiguration!.Resolve<INatsReceiveEndpointDefinition>()?.ReceiveEndpoint;
-        return customName is { Length: > 0 }
-            ? NatsNamingExtensions.SanitizeConsumer(customName)
-            : consumerType.GetConsumerName();
-    }
+    // A consumer can override its durable name via IConsumerConfigurator<TConsumer>.ReceiveEndpoint(...), and have the
+    // server remove it once nothing has read from it for DeleteOnIdleTime (JetStream's InactiveThreshold).
+    private IConsumerEndpointConfigurator ResolveEndpoint(Type consumerType) =>
+        ((IConsumerConfiguratorResolver)serviceProvider
+            .GetRequiredService(typeof(IConsumerConfiguratorResolver<>).MakeGenericType(consumerType)))
+        .Resolve<IConsumerEndpointConfigurator>();
+
+    private static string ResolveConsumerName(Type consumerType, IConsumerEndpointConfigurator endpoint) =>
+        endpoint is null
+            ? consumerType.GetConsumerName()
+            : NatsNamingExtensions.SanitizeConsumer(EndpointName.Of(endpoint.Endpoint));
 
     public string GetSubject(Type messageType, string destination = null) =>
         $"{natsConfiguration.SubjectPrefix}.{_messageNamesByType.GetOrAdd(messageType, ResolveMessageName)}" +
