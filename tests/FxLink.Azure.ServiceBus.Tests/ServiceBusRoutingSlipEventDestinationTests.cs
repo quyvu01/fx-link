@@ -4,14 +4,13 @@ using FxLink.Azure.ServiceBus.Topology;
 using FxLink.Contexts;
 using FxLink.Entities;
 using FxLink.Extensions;
-using FxLink.Registries;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using Xunit;
 
 namespace FxLink.Azure.ServiceBus.Tests;
 
-// A consumer configured with Destination<RoutingSlipEvent> has a subscription on the topic of that destination only.
+// Every consumer of RoutingSlipEvent has its own subscription on the one topic of the events.
 public class ServiceBusRoutingSlipEventDestinationTests
 {
     public sealed class AlphaEventsConsumer : IConsumer<RoutingSlipEvent>
@@ -26,26 +25,8 @@ public class ServiceBusRoutingSlipEventDestinationTests
             Task.CompletedTask;
     }
 
-    public sealed class AlphaEventsDefinition : ConsumerDefinition<AlphaEventsConsumer>
-    {
-        public override void Configure(IConsumerConfigurator<AlphaEventsConsumer> options)
-        {
-            base.Configure(options);
-            options.Destination<RoutingSlipEvent>(new Uri("queue:alpha"));
-        }
-    }
-
-    public sealed class BetaEventsDefinition : ConsumerDefinition<BetaEventsConsumer>
-    {
-        public override void Configure(IConsumerConfigurator<BetaEventsConsumer> options)
-        {
-            base.Configure(options);
-            options.Destination<RoutingSlipEvent>(new Uri("queue:beta"));
-        }
-    }
-
     [Fact]
-    public void Each_destination_of_the_events_has_a_topic_of_its_own_with_only_its_consumer_subscribed()
+    public void The_events_have_one_topic_with_a_subscription_for_each_consumer()
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -55,18 +36,13 @@ public class ServiceBusRoutingSlipEventDestinationTests
                 bus.ConnectionString("Endpoint=sb://localhost;SharedAccessKeyName=k;SharedAccessKey=v"));
             options.AddConsumer<AlphaEventsConsumer>();
             options.AddConsumer<BetaEventsConsumer>();
-            options.AddConsumerDefinition<AlphaEventsDefinition>();
-            options.AddConsumerDefinition<BetaEventsDefinition>();
         });
         using var provider = services.BuildServiceProvider();
 
-        var topics = provider.GetRequiredService<ServiceBusTopologyBuilder>().Build().Topics
-            .Where(t => t.MessageType == typeof(RoutingSlipEvent)).ToArray();
+        var topic = provider.GetRequiredService<ServiceBusTopologyBuilder>().Build().Topics
+            .Single(t => t.MessageType == typeof(RoutingSlipEvent));
 
-        topics.Length.ShouldBe(2);
-        topics.Single(t => t.Name.EndsWith(".queue-alpha")).Subscriptions.Single().ConsumerType
-            .ShouldBe(typeof(AlphaEventsConsumer));
-        topics.Single(t => t.Name.EndsWith(".queue-beta")).Subscriptions.Single().ConsumerType
-            .ShouldBe(typeof(BetaEventsConsumer));
+        topic.Subscriptions.Select(x => x.ConsumerType).ShouldBe([typeof(AlphaEventsConsumer), typeof(BetaEventsConsumer)],
+            ignoreOrder: true);
     }
 }

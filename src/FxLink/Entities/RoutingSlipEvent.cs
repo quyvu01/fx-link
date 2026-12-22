@@ -1,5 +1,3 @@
-using FxLink.Abstractions;
-
 namespace FxLink.Entities;
 
 /// <summary>
@@ -53,7 +51,7 @@ public enum RoutingSlipEventKind
 }
 
 /// <summary>
-/// The single message published to <see cref="RoutingSlipSubscription.Queue"/>. <see cref="Kind"/> says
+/// The single message published to <see cref="RoutingSlipEvent"/>. <see cref="Kind"/> says
 /// which event it is; the optional members are filled only when they apply to that kind.
 /// </summary>
 /// <param name="TrackingNumber">The routing slip this event belongs to.</param>
@@ -64,7 +62,6 @@ public enum RoutingSlipEventKind
 /// <param name="ArgumentsJson">The activity argument as JSON.</param>
 /// <param name="DataJson">The activity log as JSON.</param>
 /// <param name="ExceptionMessage">The failure, for faulted kinds.</param>
-/// <param name="Destination">The subscription's destination: the consumer registered for it receives this event.</param>
 /// <param name="SkippedSteps">For <c>Terminated</c>: the arguments of the steps that were skipped, in order.</param>
 public record RoutingSlipEvent(
     Guid TrackingNumber,
@@ -75,5 +72,4 @@ public record RoutingSlipEvent(
     string ArgumentsJson = null,
     string DataJson = null,
     string ExceptionMessage = null,
-    string Destination = null,
-    IReadOnlyList<string> SkippedSteps = null) : IDestinationMessage;
+    IReadOnlyList<string> SkippedSteps = null);

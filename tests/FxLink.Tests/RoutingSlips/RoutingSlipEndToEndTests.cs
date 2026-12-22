@@ -141,7 +141,7 @@ public class RoutingSlipEndToEndTests
         provider.GetRequiredService<IRoutingSlipExecutor>().RunAsync(cfg =>
         {
             cfg.AddTrackingNumber(tracking ?? Guid.NewGuid());
-            if (subscribe) cfg.AddSubscription(new Uri("queue:slip-events"), events);
+            if (subscribe) cfg.AddSubscription(events);
             cfg.AddArgument(new StepA { Name = "a" });
             cfg.AddArgument(new StepB { Name = "b" });
             if (includeC) cfg.AddArgument(new StepC { Name = "c" });
@@ -211,7 +211,7 @@ public class RoutingSlipEndToEndTests
             [RoutingSlipEventKind.ActivityCompleted, RoutingSlipEventKind.ActivityCompleted,
                 RoutingSlipEventKind.ActivityCompleted, RoutingSlipEventKind.Completed], ignoreOrder: true);
         var events = recorder.SlipEvents;
-        events.ShouldAllBe(e => e.TrackingNumber == tracking && e.Destination == "queue:slip-events");
+        events.ShouldAllBe(e => e.TrackingNumber == tracking);
         events.Where(e => e.Kind == RoutingSlipEventKind.ActivityCompleted).Select(e => e.ActivityName)
             .ShouldBe(["ActivityA", "ActivityB", "ActivityC"], ignoreOrder: true);
         events.Single(e => e.ActivityName == "ActivityA").ArgumentsJson.ShouldContain("\"a\"");

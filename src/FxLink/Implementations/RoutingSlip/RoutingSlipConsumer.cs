@@ -337,7 +337,8 @@ internal class RoutingSlipConsumer<TVariable>(
     // moves on, as MassTransit does: a retry of the delivery can send the same event again, but a slip that moved
     // on can never be missing its event. A failure to publish is logged and never touches the slip itself.
     private async Task PublishEventAsync(SlipData slip, RoutingSlipEventKind kind, Type activityType = null,
-        object argument = null, string logJson = null, Exception exception = null, IReadOnlyList<string> skippedSteps = null,
+        object argument = null, string logJson = null, Exception exception = null,
+        IReadOnlyList<string> skippedSteps = null,
         CancellationToken token = default)
     {
         if (slip.Subscription is not { } subscription || (subscription.Events & kind) == 0) return;
@@ -349,7 +350,7 @@ internal class RoutingSlipConsumer<TVariable>(
                 argument is null
                     ? null
                     : JsonSerializer.Serialize(argument, argument.GetType(), MessagingConstants.JsonSerializerOptions),
-                logJson, exception?.Message, subscription.Queue.ToString(), skippedSteps);
+                logJson, exception?.Message, skippedSteps);
 
             // Its own headers, not the slip's: the itinerary and the activity log are not for the subscriber.
             var publisher = services.GetRequiredService<IRoutingSlipPublisher<RoutingSlipEvent>>();
@@ -360,8 +361,8 @@ internal class RoutingSlipConsumer<TVariable>(
         catch (Exception ex)
         {
             logger.LogWarning(ex,
-                "[RoutingSlipConsumer] Could not publish the {Kind} event of routing slip {TrackingNumber} to " +
-                "{Destination}.", kind, slip.TrackingNumber, subscription.Queue);
+                "[RoutingSlipConsumer] Could not publish the {Kind} event of routing slip {TrackingNumber}.", kind,
+                slip.TrackingNumber);
         }
     }
 

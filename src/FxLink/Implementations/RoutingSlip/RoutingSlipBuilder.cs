@@ -29,8 +29,8 @@ internal sealed class RoutingSlipBuilder : IRoutingSlipBuilder
         return this;
     }
 
-    public void AddSubscription(Uri queue, RoutingSlipEventKind events = RoutingSlipEventKind.All) =>
-        Subscription = new RoutingSlipSubscription(queue, events);
+    public void AddSubscription(RoutingSlipEventKind events = RoutingSlipEventKind.All) =>
+        Subscription = new RoutingSlipSubscription(events);
 
     public void AddTrackingNumber(Guid trackingNumber) => TrackingNumber = trackingNumber;
 

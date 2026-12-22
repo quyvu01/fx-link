@@ -15,8 +15,8 @@ using Xunit;
 
 namespace FxLink.IntegrationTests.Transports;
 
-// Routing slip events go to the destination the slip subscribed with, and only the consumers configured with that
-// destination receive them.
+// Routing slip events are published like any message: every consumer of RoutingSlipEvent has a queue of its own
+// and receives every event.
 public class SqsRoutingSlipEventDestinationTests
 {
     public sealed class EventStep
@@ -52,24 +52,6 @@ public class SqsRoutingSlipEventDestinationTests
         }
     }
 
-    public sealed class EventsOfAlphaDefinition : ConsumerDefinition<EventsOfAlphaConsumer>
-    {
-        public override void Configure(IConsumerConfigurator<EventsOfAlphaConsumer> options)
-        {
-            base.Configure(options);
-            options.Destination<RoutingSlipEvent>(new Uri("queue:sqs-event-destination-alpha"));
-        }
-    }
-
-    public sealed class EventsOfBetaDefinition : ConsumerDefinition<EventsOfBetaConsumer>
-    {
-        public override void Configure(IConsumerConfigurator<EventsOfBetaConsumer> options)
-        {
-            base.Configure(options);
-            options.Destination<RoutingSlipEvent>(new Uri("queue:sqs-event-destination-beta"));
-        }
-    }
-
     private static ServiceProvider BuildProvider()
     {
         var services = new ServiceCollection();
@@ -87,15 +69,13 @@ public class SqsRoutingSlipEventDestinationTests
             });
             opts.AddConsumer<EventsOfAlphaConsumer>();
             opts.AddConsumer<EventsOfBetaConsumer>();
-            opts.AddConsumerDefinition<EventsOfAlphaDefinition>();
-            opts.AddConsumerDefinition<EventsOfBetaDefinition>();
             opts.AddRoutingSlip(cfg => cfg.AddActivity<EventStepActivity>());
         });
         return services.BuildServiceProvider();
     }
 
     [Fact]
-    public async Task A_slips_events_reach_only_the_consumers_configured_for_its_destination()
+    public async Task Every_consumer_of_the_events_receives_the_events_of_every_subscribed_slip()
     {
         if (!await LocalBrokers.IsReachableAsync("localhost", 4567))
             return; // No local LocalStack container reachable — skipped, not failed.
@@ -115,26 +95,29 @@ public class SqsRoutingSlipEventDestinationTests
             await executor.RunAsync(cfg =>
             {
                 cfg.AddTrackingNumber(alphaSlip);
-                cfg.AddSubscription(new Uri("queue:sqs-event-destination-alpha"));
+                cfg.AddSubscription();
                 cfg.AddArgument(new EventStep { Name = "alpha" });
             });
             await executor.RunAsync(cfg =>
             {
                 cfg.AddTrackingNumber(betaSlip);
-                cfg.AddSubscription(new Uri("queue:sqs-event-destination-beta"));
+                cfg.AddSubscription();
                 cfg.AddArgument(new EventStep { Name = "beta" });
             });
 
-            // Each slip has two events: its one activity completing, and the slip completing.
+            // Each slip has two events: its one activity completing, and the slip completing. Each consumer has a
+            // queue of its own, so both receive them all.
             await Polling.WaitUntilAsync(() =>
-                EventsOfAlphaConsumer.Received.Count(e => e.TrackingNumber == alphaSlip) == 2 &&
-                EventsOfBetaConsumer.Received.Count(e => e.TrackingNumber == betaSlip) == 2);
-            await Task.Delay(500); // a wrongly delivered copy would have arrived by now
+                new[] { alphaSlip, betaSlip }.All(slip =>
+                    EventsOfAlphaConsumer.Received.Count(e => e.TrackingNumber == slip) == 2 &&
+                    EventsOfBetaConsumer.Received.Count(e => e.TrackingNumber == slip) == 2));
+            await Task.Delay(500); // a duplicate would have arrived by now
 
-            EventsOfAlphaConsumer.Received.Where(e => e.TrackingNumber == alphaSlip || e.TrackingNumber == betaSlip)
-                .ShouldAllBe(e => e.TrackingNumber == alphaSlip);
-            EventsOfBetaConsumer.Received.Where(e => e.TrackingNumber == alphaSlip || e.TrackingNumber == betaSlip)
-                .ShouldAllBe(e => e.TrackingNumber == betaSlip);
+            foreach (var received in new[] { EventsOfAlphaConsumer.Received, EventsOfBetaConsumer.Received })
+            {
+                received.Count(e => e.TrackingNumber == alphaSlip).ShouldBe(2);
+                received.Count(e => e.TrackingNumber == betaSlip).ShouldBe(2);
+            }
         }
         finally
         {

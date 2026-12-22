@@ -21,10 +21,6 @@ internal static class ConsumerDestinations
             return registered is null ? null : DestinationName.Normalize(registered);
         }
 
-        if (!typeof(IDestinationMessage).IsAssignableFrom(messageType)) return null;
-
-        var resolver = (IConsumerConfiguratorResolver)services
-            .GetRequiredService(typeof(IConsumerConfiguratorResolver<>).MakeGenericType(consumerType));
-        return resolver.Resolve<IConsumerDestinationOption>(messageType)?.Destination;
+        return null;
     }
 }

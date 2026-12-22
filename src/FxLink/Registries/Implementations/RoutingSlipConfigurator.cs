@@ -33,7 +33,7 @@ internal sealed class RoutingSlipConfigurator(IServiceCollection services) : IRo
         return AddActivityInternal(typeof(TActivity));
     }
 
-    private IRoutingSlipConfigurator AddActivityInternal(Type activityType)
+    private RoutingSlipConfigurator AddActivityInternal(Type activityType)
     {
         foreach (var @interface in activityType.GetInterfaces())
         {
