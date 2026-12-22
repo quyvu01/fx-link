@@ -12,8 +12,8 @@ public sealed class RoutingSlipEventsConsumer(ILogger<RoutingSlipEventsConsumer>
     {
         var e = context.Message;
         logger.LogInformation(
-            "[RoutingSlipEvents] slip {TrackingNumber}: {Kind} {Activity} {Exception} (destination {Destination})",
-            e.TrackingNumber, e.Kind, e.ActivityName, e.ExceptionMessage, e.Destination);
+            "[RoutingSlipEvents] slip {TrackingNumber}: {Kind} {Activity} {Exception}",
+            e.TrackingNumber, e.Kind, e.ActivityName, e.ExceptionMessage);
         return Task.CompletedTask;
     }
 }

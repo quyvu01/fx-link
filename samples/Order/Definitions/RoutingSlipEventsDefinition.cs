@@ -1,5 +1,5 @@
 using FxLink.Abstractions;
-using FxLink.Entities;
+using FxLink.RabbitMq.Extensions;
 using FxLink.Registries;
 using Order.Consumers;
 
@@ -10,6 +10,6 @@ public sealed class RoutingSlipEventsDefinition : ConsumerDefinition<RoutingSlip
     public override void Configure(IConsumerConfigurator<RoutingSlipEventsConsumer> options)
     {
         base.Configure(options);
-        options.Destination<RoutingSlipEvent>(new Uri("queue:reverse-inventory-subscription"));
+        options.ReceiveEndpoint("reverse-inventory-subscription");
     }
 }

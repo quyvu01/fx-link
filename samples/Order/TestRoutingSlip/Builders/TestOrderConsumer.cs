@@ -1,7 +1,6 @@
 using FxLink.Abstractions;
 using FxLink.Abstractions.RoutingSlip;
 using FxLink.Contexts;
-using FxLink.Entities;
 using FxLink.Extensions;
 using FxLink.Statics;
 using Order.TestRoutingSlip.Arguments;
@@ -35,7 +34,7 @@ public class TestOrderConsumer(ILogger<TestOrderConsumer> logger, IRoutingSlipEx
 
             cfg.AddTrackingNumber(Id.New());
 
-            cfg.AddSubscription(new Uri("queue:reverse-inventory-subscription"));
+            cfg.AddSubscription();
         }, context, token);
     }
 }

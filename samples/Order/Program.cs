@@ -61,63 +61,8 @@ builder.Services.AddFxLink(opts =>
 
     opts.AddMessageDefinitionsFromAssemblies(typeof(Program).Assembly);
 
-    // opts.UseOutbox(c =>
-    // {
-    //     c.InMemoryOutbox();
-    //     c.DispatcherOptions(x =>
-    //     {
-    //         x.PollInterval = TimeSpan.FromSeconds(10);
-    //         x.RetentionPeriod = TimeSpan.FromDays(3);
-    //     });
-    //     c.MessageOutbox<IStockCreated>(cfg =>
-    //     {
-    //         cfg.EntityFrameworkOutbox(x => x
-    //             .AddDbContext<OrderDbContext>()
-    //         );
-    //     });
-    // });
-    
-    // opts.UseInbox(c =>
-    // {
-    //     c.EntityFrameworkInbox(cfg =>
-    //     {
-    //         cfg.AddDbContext<OrderDbContext>();
-    //     });
-    //     c.Options(k =>
-    //     {
-    //         k.ClaimDuration = TimeSpan.FromSeconds(10);
-    //         k.ClaimRenewInterval = TimeSpan.FromSeconds(2);
-    //     });
-    //     c.MessageInbox<IInventoryCreated>(cfg => cfg.InMemoryInbox());
-    // });
-
     opts.AddRabbitMq(config => { config.Host("localhost", "fxlink"); });
     opts.UseRabbitMqDelayScheduler();
-    
-    // opts.AddSqs(c =>
-    // {
-    //     c.Region(RegionEndpoint.USEast1, credential =>
-    //     {
-    //         credential.ServiceUrl("http://localhost:4566"); // LocalStack endpoint
-    //         credential.AccessKeyId("test");
-    //         credential.SecretAccessKey("test");
-    //     });
-    // });
-    
-    // opts.AddNats(c =>
-    // {
-    //     c.Server("nats://localhost:4222");
-    // });
-    
-    // opts.AddServiceBus(c =>
-    // {
-    //     // Well-known dev-emulator connection string (Azure's own emulator, or floci-az in
-    //     // non-mocked mode) — same convention as SQS's LocalStack endpoint above. Swap for a real
-    //     // namespace with c.Namespace("x.servicebus.windows.net") (Entra ID) to run against Azure.
-    //     c.ConnectionString("Endpoint=sb://localhost:5673;SharedAccessKeyName=RootManageSharedAccessKey;" +
-    //                         "SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;");
-    // });
-    // opts.UseServiceBusDelayScheduler();
 
     opts.AddRoutingSlip(cfg => cfg
         .AddActivity<ReserveInventoryActivity>()
