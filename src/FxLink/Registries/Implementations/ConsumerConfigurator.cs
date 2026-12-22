@@ -19,6 +19,14 @@ internal class ConsumerConfigurator<TConsumer> :
 {
     private readonly ConcurrentDictionary<Type, List<IOption>> _messageConfigurators = [];
 
+    public void ReceiveEndpoint(Uri endpoint, Action<IReceiveEndpointConfigurator> options = null)
+    {
+        var receiveEndpointConfigurator = new ReceiveEndpointConfigurator();
+        options?.Invoke(receiveEndpointConfigurator);
+        var configurator = new ConsumerEndpointConfigurator(endpoint, receiveEndpointConfigurator.IdleTimeout);
+        AddConfigurator(typeof(TConsumer), configurator);
+    }
+
     public void UseMessageRetry([NotNull] Action<IMessageRetryPolicy> options)
     {
         var configurator = new ConsumerConfigurator();

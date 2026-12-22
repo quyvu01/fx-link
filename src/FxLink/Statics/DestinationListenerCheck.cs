@@ -26,7 +26,7 @@ internal static class DestinationListenerCheck
             if (await hasListeners()) return;
             logger.LogWarning(
                 "[{Transport}] Published to destination {Destination} ({Key}) but nothing listens on it, so the " +
-                "message will be dropped. Configure a consumer with Destination<TMessage>(uri) for it (a consumer " +
+                "message will be dropped. Register an activity for that Uri (a consumer " +
                 "in another service may simply not have started yet; this is only checked on the first publish).",
                 transport, destination, key);
         }

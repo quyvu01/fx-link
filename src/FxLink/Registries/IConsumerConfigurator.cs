@@ -11,4 +11,7 @@ public interface IConsumerConfigurator
 }
 
 public interface IConsumerConfigurator<TConsumer> : IConsumerConfigurator
-    where TConsumer : IConsumer;
+    where TConsumer : IConsumer
+{
+    void ReceiveEndpoint(Uri endpoint, Action<IReceiveEndpointConfigurator> options = null);
+}

@@ -31,7 +31,7 @@ public interface IRabbitMqConfigurator
     /// Changing it for an existing deployment requires deleting or renaming its already-declared queues and
     /// exchanges, because RabbitMQ rejects re-declaring them with a different durability.
     /// <para>
-    /// With <c>false</c>, a receive endpoint also has to be <c>AutoDelete</c>: it is then a temporary queue,
+    /// With <c>false</c>, a receive endpoint also has to delete itself when idle (<c>AutoDeleteOnIdle</c>): it is then a temporary queue,
     /// declared exclusive to this instance. RabbitMQ 4 refuses a queue that is neither durable nor exclusive.
     /// </para>
     /// The per-instance reply queue stays exclusive and non-durable regardless.

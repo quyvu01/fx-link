@@ -277,8 +277,8 @@ internal sealed class NatsClient(
         $"{natsConfiguration.SubjectPrefix}._dlq.{_messageNamesByType.GetOrAdd(messageType, ResolveMessageName)}" +
         (destination is null ? "" : $".{destination}");
 
-    // The subject one consumer reads a message type on. A consumer with a destination (a Uri-addressed activity, or
-    // one configured with Destination<TMessage>) reads the subject of that destination only — the shared subject
+    // The subject one consumer reads a message type on. A consumer with a destination (a Uri-addressed activity)
+    // reads the subject of that destination only — the shared subject
     // would hand it everything addressed elsewhere.
     private string SubjectOf(Type consumerType, Type messageType, bool deadLetter)
     {

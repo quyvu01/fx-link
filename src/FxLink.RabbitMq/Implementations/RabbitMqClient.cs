@@ -3,7 +3,6 @@ using FxLink.Configurators;
 using System.Text;
 using System.Threading.Channels;
 using FxLink.Abstractions;
-using FxLink.Entities;
 using FxLink.Implementations;
 using FxLink.Registries;
 using FxLink.Statics;
@@ -273,12 +272,12 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                         .GetRequiredService(typeof(IConsumerConfiguratorResolver<>).MakeGenericType(consumerType)) as
                     IConsumerConfiguratorResolver)!;
 
-                var receiveEndpointDefinition = consumerConfiguration.Resolve<IReceiveEndpointDefinition>();
+                var receiveEndpointDefinition = consumerConfiguration.Resolve<IConsumerEndpointConfigurator>();
 
-                var (queueName, autoDelete) = receiveEndpointDefinition switch
+                var (queueName, deleteOnIdle) = receiveEndpointDefinition switch
                 {
-                    { } val => new QueueConfiguration(val.ReceiveEndpoint, val.AutoDelete),
-                    _ => new QueueConfiguration(consumerType.GetConsumerName(), false)
+                    { } val => new QueueConfiguration(EndpointName.Of(val.Endpoint), val.DeleteOnIdleTime),
+                    _ => new QueueConfiguration(consumerType.GetConsumerName(), null)
                 };
 
                 // A queue per instance for messages that name an instance. As in MassTransit it is temporary:
@@ -287,14 +286,17 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                 if (perInstance)
                 {
                     var instanceId = serviceProvider.GetRequiredService<ServiceInstanceIdentity>().Id;
-                    (queueName, autoDelete) = ($"{queueName}.{instanceId:N}", true);
+                    (queueName, deleteOnIdle) = ($"{queueName}.{instanceId:N}", IInstanceConsumer.EndpointIdleTimeout);
                 }
 
                 var durable = _rabbitMqConfiguration.Durable && !perInstance;
                 var deadLetterQueue = queueName.DeadLetterQueueName();
-                // A temporary endpoint (auto-delete and not durable) belongs to this instance alone, as in
+                // A temporary endpoint (deleted when idle, and not durable) belongs to this instance alone, as in
                 // MassTransit. RabbitMQ 4 no longer allows a transient queue that is not exclusive.
-                var exclusive = autoDelete && !durable;
+                var exclusive = deleteOnIdle is not null && !durable;
+                // x-expires: the broker deletes a queue nobody has consumed from for that long. The queue is
+                // declared with it, so changing the time of a queue that already exists needs the queue deleted first.
+                var queueArguments = ExpiresArguments(deleteOnIdle);
 
                 await DeclareTopologyAsync();
 
@@ -325,7 +327,8 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
                             // We will try to resolve exchange to check if we have the message or not...
                             var connectorType = _exchangeMapCollectorType.GetValueOrDefault(ea.Exchange);
-                            if (connectorType is null && _messageTypeResolver.Resolve(GetMessageTypeName(ea.BasicProperties)) is
+                            if (connectorType is null &&
+                                _messageTypeResolver.Resolve(GetMessageTypeName(ea.BasicProperties)) is
                                     { } messageType)
                                 connectorType = typeof(IClientConnector<>).MakeGenericType(messageType);
 
@@ -377,17 +380,16 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                         .CreateChannelAsync(cancellationToken: cancellationToken);
 
                     await declareChannel.QueueDeclareAsync(queue: queueName, durable: durable,
-                        exclusive: exclusive,
-                        autoDelete: autoDelete, cancellationToken: cancellationToken);
+                        exclusive: exclusive, autoDelete: false, arguments: queueArguments,
+                        cancellationToken: cancellationToken);
 
                     await declareChannel.QueueDeclareAsync(queue: deadLetterQueue,
-                        durable: durable, exclusive: exclusive,
-                        autoDelete: autoDelete, cancellationToken: cancellationToken);
+                        durable: durable, exclusive: exclusive, autoDelete: false, arguments: queueArguments,
+                        cancellationToken: cancellationToken);
 
                     foreach (var messageType in messageTypes)
                     {
-                        // A consumer with a destination (a Uri-addressed activity, or a consumer configured with
-                        // Destination<TMessage>) listens on the exchange of that destination only; the shared one would
+                        // A consumer with a destination (a Uri-addressed activity) listens on the exchange of that destination only; the shared one would
                         // hand it everything addressed elsewhere.
                         var destinationName = ConsumerDestinations.Of(serviceProvider, consumerType, messageType);
                         var exchangeName = GetExchangeName(messageType).WithDestination(destinationName);
@@ -409,8 +411,8 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
                         var retryQueue = queueName.RetryConsumerName(messageType, destinationName);
                         await declareChannel.QueueDeclareAsync(retryQueue, durable: durable,
-                            exclusive: exclusive,
-                            autoDelete: autoDelete, arguments: new Dictionary<string, object>
+                            exclusive: exclusive, autoDelete: false,
+                            arguments: new Dictionary<string, object>(queueArguments ?? [])
                             {
                                 ["x-dead-letter-exchange"] = exchangeName,
                                 ["x-dead-letter-routing-key"] = string.Empty
@@ -543,5 +545,10 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
             : definition.MessageConfigurator.GetName();
     }
 
-    private sealed record QueueConfiguration(string QueueName, bool AutoDelete);
+    private static Dictionary<string, object> ExpiresArguments(TimeSpan? deleteOnIdle) =>
+        deleteOnIdle is { } idle
+            ? new Dictionary<string, object> { ["x-expires"] = (long)Math.Max(1, idle.TotalMilliseconds) }
+            : null;
+
+    private sealed record QueueConfiguration(string QueueName, TimeSpan? DeleteOnIdleTime);
 }

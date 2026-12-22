@@ -1,5 +1,4 @@
 using FxLink.Abstractions;
-using FxLink.RabbitMq.Extensions;
 using FxLink.Registries;
 using Order.Consumers;
 
@@ -9,9 +8,7 @@ public sealed class OrderConsumersDefinition : ConsumerDefinition<OrderConsumers
 {
     public override void Configure(IConsumerConfigurator<OrderConsumers> options)
     {
-        options.ReceiveEndpoint("some-consumer", c =>
-        {
-            c.AutoDelete = true;
-        });
+        options.ReceiveEndpoint(new Uri("queue:some-consumer"),
+            c => c.AutoDeleteOnIdle(TimeSpan.FromMinutes(5)));
     }
 }

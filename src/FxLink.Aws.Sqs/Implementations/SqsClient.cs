@@ -175,7 +175,7 @@ internal sealed class SqsClient(
     // one that only calls UseRawJsonSerializer()) falls back to the type-based default here
     // instead of resolving to a blank/null topic name.
     // The normalized destination a consumer reads a message type on: null for an ordinary message type, the Uri an
-    // activity was registered under, or the one a consumer was configured with (Destination<TMessage>).
+    // activity was registered under.
     private string DestinationOf(Type consumerType, Type messageType) =>
         ConsumerDestinations.Of(serviceProvider, consumerType, messageType);
 
