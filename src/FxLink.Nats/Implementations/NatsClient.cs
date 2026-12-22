@@ -93,7 +93,7 @@ internal sealed class NatsClient(
                 var consumerType = group.Key;
                 var endpoint = ResolveEndpoint(consumerType);
                 var consumerName = ResolveConsumerName(consumerType, endpoint);
-                var deleteOnIdle = endpoint?.DeleteOnIdleTime ?? default;
+                var deleteOnIdle = EndpointName.IdleTimeoutOf(endpoint) ?? default;
                 var messageTypes = group.ToArray();
                 foreach (var messageType in messageTypes)
                     if (SubjectOf(consumerType, messageType, false) is { } subject)

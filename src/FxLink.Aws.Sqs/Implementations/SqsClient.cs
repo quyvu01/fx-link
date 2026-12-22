@@ -103,11 +103,15 @@ internal sealed class SqsClient(
             foreach (var group in messageTypesByConsumerType)
             {
                 var consumerType = group.Key;
-                var queueName = ResolveQueueName(consumerType);
+                var endpoint = ResolveEndpoint(consumerType);
+                var queueName = ResolveQueueName(consumerType, endpoint);
                 var queue = await sqsConnection.Sqs.CreateQueueAsync(
                     new CreateQueueRequest { QueueName = queueName }, cancellationToken);
                 var queueUrl = queue.QueueUrl;
-                var perInstance = typeof(IInstanceConsumer).IsAssignableFrom(consumerType);
+                // SQS cannot delete a queue once it is idle, so one that is temporary goes when this instance stops.
+                // For an AutoDeleteOnIdle endpoint that is shared with other instances, that takes the queue from them too.
+                var perInstance = typeof(IInstanceConsumer).IsAssignableFrom(consumerType) ||
+                                  endpoint is { IsAutoDelete: true };
                 if (perInstance) _instanceQueueUrls.TryAdd(queueUrl, true);
 
                 var queueArn = await GetQueueArnAsync(queueUrl, cancellationToken);
@@ -190,18 +194,17 @@ internal sealed class SqsClient(
         return destination is null ? name : SqsNamingExtensions.SanitizeTopic($"{name}-{destination}");
     }
 
-    // A consumer can override its SQS queue name via IConsumerConfigurator<TConsumer>.ReceiveEndpoint(...)
-    // (FxLink.Aws.Sqs.Extensions.ConsumerDispatchExtensions) — same mechanism/shape as RabbitMq's
-    // own ReceiveEndpoint, just without AutoDelete (no SQS equivalent).
-    private string ResolveQueueName(Type consumerType)
+    // A consumer can override its SQS queue name via IConsumerConfigurator<TConsumer>.ReceiveEndpoint(...).
+    private IConsumerEndpointConfigurator ResolveEndpoint(Type consumerType) =>
+        ((IConsumerConfiguratorResolver)serviceProvider
+            .GetRequiredService(typeof(IConsumerConfiguratorResolver<>).MakeGenericType(consumerType)))
+        .Resolve<IConsumerEndpointConfigurator>();
+
+    private string ResolveQueueName(Type consumerType, IConsumerEndpointConfigurator endpoint)
     {
-        var consumerConfiguration = serviceProvider
-                .GetRequiredService(typeof(IConsumerConfiguratorResolver<>).MakeGenericType(consumerType)) as
-            IConsumerConfiguratorResolver;
-        var customName = consumerConfiguration!.Resolve<ISqsReceiveEndpointDefinition>()?.ReceiveEndpoint;
-        var queueName = customName is { Length: > 0 }
-            ? SqsNamingExtensions.SanitizeQueue(customName)
-            : consumerType.GetQueueName();
+        var queueName = endpoint is null
+            ? consumerType.GetQueueName()
+            : SqsNamingExtensions.SanitizeQueue(EndpointName.Of(endpoint.Endpoint));
         if (!typeof(IInstanceConsumer).IsAssignableFrom(consumerType)) return queueName;
 
         var instanceId = serviceProvider.GetRequiredService<ServiceInstanceIdentity>().Id;

@@ -276,7 +276,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
                 var (queueName, deleteOnIdle) = receiveEndpointDefinition switch
                 {
-                    { } val => new QueueConfiguration(EndpointName.Of(val.Endpoint), val.DeleteOnIdleTime),
+                    { } val => new QueueConfiguration(EndpointName.Of(val.Endpoint), EndpointName.IdleTimeoutOf(val)),
                     _ => new QueueConfiguration(consumerType.GetConsumerName(), null)
                 };
 

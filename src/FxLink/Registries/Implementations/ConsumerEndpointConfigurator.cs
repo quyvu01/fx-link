@@ -1,4 +1,4 @@
 namespace FxLink.Registries.Implementations;
 
-internal sealed record ConsumerEndpointConfigurator(Uri Endpoint, TimeSpan? DeleteOnIdleTime)
+internal sealed record ConsumerEndpointConfigurator(Uri Endpoint, bool IsAutoDelete, TimeSpan? DeleteOnIdleTime)
     : IConsumerEndpointConfigurator;

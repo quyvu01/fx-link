@@ -32,6 +32,12 @@ public class ServiceBusReceiveEndpointTests
             options.ReceiveEndpoint(new Uri("queue:slip-events"), e => e.AutoDeleteOnIdle(TimeSpan.FromMinutes(5)));
     }
 
+    public sealed class NoTimeDefinition : ConsumerDefinition<EventsConsumer>
+    {
+        public override void Configure(IConsumerConfigurator<EventsConsumer> options) =>
+            options.ReceiveEndpoint(new Uri("queue:slip-events"), e => e.AutoDeleteOnIdle());
+    }
+
     public sealed class FourMinutesDefinition : ConsumerDefinition<EventsConsumer>
     {
         public override void Configure(IConsumerConfigurator<EventsConsumer> options) =>
@@ -70,6 +76,12 @@ public class ServiceBusReceiveEndpointTests
         var subscription = BuildSubscription<FiveMinutesDefinition>();
 
         subscription.AutoDeleteOnIdle.ShouldBe(TimeSpan.FromMinutes(5));
+    }
+
+    [Fact]
+    public void AutoDeleteOnIdle_without_a_time_deletes_after_five_minutes()
+    {
+        BuildSubscription<NoTimeDefinition>().AutoDeleteOnIdle.ShouldBe(TimeSpan.FromMinutes(5));
     }
 
     [Fact]

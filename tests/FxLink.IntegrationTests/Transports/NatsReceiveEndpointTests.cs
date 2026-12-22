@@ -16,17 +16,17 @@ namespace FxLink.IntegrationTests.Transports;
 // ReceiveEndpoint names the durable consumer of a consumer; AutoDeleteOnIdle is the inactive threshold of it.
 public class NatsReceiveEndpointTests
 {
-    public sealed record Ping(string Text);
+    public sealed record NatsEndpointPing(string Text);
 
-    public sealed class NamedConsumer : IConsumer<Ping>
+    public sealed class NamedConsumer : IConsumer<NatsEndpointPing>
     {
-        public Task ConsumeAsync(IConsumeContext<Ping> context, CancellationToken token = default) =>
+        public Task ConsumeAsync(IConsumeContext<NatsEndpointPing> context, CancellationToken token = default) =>
             Task.CompletedTask;
     }
 
-    public sealed class TemporaryConsumer : IConsumer<Ping>
+    public sealed class TemporaryConsumer : IConsumer<NatsEndpointPing>
     {
-        public Task ConsumeAsync(IConsumeContext<Ping> context, CancellationToken token = default) =>
+        public Task ConsumeAsync(IConsumeContext<NatsEndpointPing> context, CancellationToken token = default) =>
             Task.CompletedTask;
     }
 

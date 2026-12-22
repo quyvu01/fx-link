@@ -23,7 +23,8 @@ internal class ConsumerConfigurator<TConsumer> :
     {
         var receiveEndpointConfigurator = new ReceiveEndpointConfigurator();
         options?.Invoke(receiveEndpointConfigurator);
-        var configurator = new ConsumerEndpointConfigurator(endpoint, receiveEndpointConfigurator.IdleTimeout);
+        var configurator = new ConsumerEndpointConfigurator(endpoint, receiveEndpointConfigurator.IsAutoDelete,
+            receiveEndpointConfigurator.IdleTimeout);
         AddConfigurator(typeof(TConsumer), configurator);
     }
 

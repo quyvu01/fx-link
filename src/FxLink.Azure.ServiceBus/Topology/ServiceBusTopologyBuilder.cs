@@ -41,12 +41,13 @@ internal sealed class ServiceBusTopologyBuilder(
         var name = ResolveSubscriptionName(consumerType);
         var endpoint = ResolveEndpoint(consumerType);
         if (!perInstance || !typeof(IInstanceConsumer).IsAssignableFrom(consumerType))
-            return new SubscriptionModel(name, consumerType, AutoDeleteOnIdle: endpoint?.DeleteOnIdleTime);
+            return new SubscriptionModel(name, consumerType, AutoDeleteOnIdle: EndpointName.IdleTimeoutOf(endpoint));
 
         // Temporary: the next start has a new id, so nothing could ever read this one again.
         var instanceId = serviceProvider.GetRequiredService<ServiceInstanceIdentity>().Id;
         return new SubscriptionModel(ServiceBusNamingExtensions.SanitizeSubscription($"{name}.{instanceId:N}"),
-            consumerType, PerInstance: true, endpoint?.DeleteOnIdleTime ?? IInstanceConsumer.EndpointIdleTimeout);
+            consumerType, PerInstance: true,
+            EndpointName.IdleTimeoutOf(endpoint) ?? IInstanceConsumer.EndpointIdleTimeout);
     }
 
     // A message type can override its topic via IMessageDefinition<TMessage>'s MessageConfigurator.Name(...); a
@@ -73,7 +74,7 @@ internal sealed class ServiceBusTopologyBuilder(
         var endpoint = ((IConsumerConfiguratorResolver)serviceProvider
             .GetRequiredService(typeof(IConsumerConfiguratorResolver<>).MakeGenericType(consumerType)))
             .Resolve<IConsumerEndpointConfigurator>();
-        if (endpoint?.DeleteOnIdleTime is { } idle && idle < MinimumAutoDeleteOnIdle)
+        if (endpoint is { IsAutoDelete: true, DeleteOnIdleTime: { } idle } && idle < MinimumAutoDeleteOnIdle)
             throw new ArgumentOutOfRangeException(nameof(IConsumerEndpointConfigurator.DeleteOnIdleTime), idle,
                 $"{consumerType.Name}: Azure Service Bus deletes an idle subscription after {MinimumAutoDeleteOnIdle} " +
                 "at the earliest, so AutoDeleteOnIdle cannot be shorter.");
