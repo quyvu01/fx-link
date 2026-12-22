@@ -3,8 +3,10 @@ using FxLink.Azure.ServiceBus.Constants;
 
 namespace FxLink.Azure.ServiceBus.Topology;
 
-// PerInstance: belongs to this instance only and is removed by the broker once idle (see IInstanceConsumer).
-internal sealed record SubscriptionModel(string Name, Type ConsumerType, bool PerInstance = false);
+// PerInstance: belongs to this instance only (see IInstanceConsumer). AutoDeleteOnIdle: the broker removes the
+// subscription once it has been idle that long; null keeps it.
+internal sealed record SubscriptionModel(string Name, Type ConsumerType, bool PerInstance = false,
+    TimeSpan? AutoDeleteOnIdle = null);
 
 internal sealed record TopicModel(string Name, Type MessageType, IReadOnlyList<SubscriptionModel> Subscriptions);
 

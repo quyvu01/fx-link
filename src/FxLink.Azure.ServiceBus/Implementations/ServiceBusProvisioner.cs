@@ -58,7 +58,7 @@ internal sealed class ServiceBusProvisioner(
                 LockDuration = configuration.LockDuration,
                 DeadLetteringOnMessageExpiration = true
             };
-            if (model.PerInstance) options.AutoDeleteOnIdle = IInstanceConsumer.EndpointIdleTimeout;
+            if (model.AutoDeleteOnIdle is { } idle) options.AutoDeleteOnIdle = idle;
             await Admin.CreateSubscriptionAsync(options,
                 new CreateRuleOptions(ServiceBusConstants.TargetRuleName, new SqlRuleFilter(expression)), token);
             return;
@@ -68,6 +68,7 @@ internal sealed class ServiceBusProvisioner(
         existing.MaxDeliveryCount = configuration.MaxDeliveryCount;
         existing.LockDuration = configuration.LockDuration;
         existing.DeadLetteringOnMessageExpiration = true;
+        if (model.AutoDeleteOnIdle is { } idleTime) existing.AutoDeleteOnIdle = idleTime;
         await Admin.UpdateSubscriptionAsync(existing, token);
 
         // The rule is mandatory: drop the default match-all rule and make sure ours is the one in place.

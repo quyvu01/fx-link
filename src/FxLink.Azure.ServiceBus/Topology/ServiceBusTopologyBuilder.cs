@@ -39,12 +39,14 @@ internal sealed class ServiceBusTopologyBuilder(
     private SubscriptionModel BuildSubscription(Type consumerType, bool perInstance)
     {
         var name = ResolveSubscriptionName(consumerType);
+        var endpoint = ResolveEndpoint(consumerType);
         if (!perInstance || !typeof(IInstanceConsumer).IsAssignableFrom(consumerType))
-            return new SubscriptionModel(name, consumerType);
+            return new SubscriptionModel(name, consumerType, AutoDeleteOnIdle: endpoint?.DeleteOnIdleTime);
 
+        // Temporary: the next start has a new id, so nothing could ever read this one again.
         var instanceId = serviceProvider.GetRequiredService<ServiceInstanceIdentity>().Id;
         return new SubscriptionModel(ServiceBusNamingExtensions.SanitizeSubscription($"{name}.{instanceId:N}"),
-            consumerType, PerInstance: true);
+            consumerType, PerInstance: true, endpoint?.DeleteOnIdleTime ?? IInstanceConsumer.EndpointIdleTimeout);
     }
 
     // A message type can override its topic via IMessageDefinition<TMessage>'s MessageConfigurator.Name(...); a
@@ -63,15 +65,24 @@ internal sealed class ServiceBusTopologyBuilder(
         return destination is null ? name : ServiceBusNamingExtensions.SanitizeTopic($"{name}.{destination}");
     }
 
-    // A consumer can override its subscription name via IConsumerConfigurator<TConsumer>.ReceiveEndpoint(...).
-    public string ResolveSubscriptionName(Type consumerType)
+    // Service Bus does not delete a subscription idle for less than this.
+    private static readonly TimeSpan MinimumAutoDeleteOnIdle = TimeSpan.FromMinutes(5);
+
+    private IConsumerEndpointConfigurator ResolveEndpoint(Type consumerType)
     {
-        var consumerConfiguration = serviceProvider
-                .GetRequiredService(typeof(IConsumerConfiguratorResolver<>).MakeGenericType(consumerType)) as
-            IConsumerConfiguratorResolver;
-        var customName = consumerConfiguration!.Resolve<IServiceBusReceiveEndpointDefinition>()?.ReceiveEndpoint;
-        return customName is { Length: > 0 }
-            ? ServiceBusNamingExtensions.SanitizeSubscription(customName)
-            : consumerType.GetSubscriptionName();
+        var endpoint = ((IConsumerConfiguratorResolver)serviceProvider
+            .GetRequiredService(typeof(IConsumerConfiguratorResolver<>).MakeGenericType(consumerType)))
+            .Resolve<IConsumerEndpointConfigurator>();
+        if (endpoint?.DeleteOnIdleTime is { } idle && idle < MinimumAutoDeleteOnIdle)
+            throw new ArgumentOutOfRangeException(nameof(IConsumerEndpointConfigurator.DeleteOnIdleTime), idle,
+                $"{consumerType.Name}: Azure Service Bus deletes an idle subscription after {MinimumAutoDeleteOnIdle} " +
+                "at the earliest, so AutoDeleteOnIdle cannot be shorter.");
+        return endpoint;
     }
+
+    // A consumer can override its subscription name via IConsumerConfigurator<TConsumer>.ReceiveEndpoint(...).
+    public string ResolveSubscriptionName(Type consumerType) =>
+        ResolveEndpoint(consumerType) is { } endpoint
+            ? ServiceBusNamingExtensions.SanitizeSubscription(EndpointName.Of(endpoint.Endpoint))
+            : consumerType.GetSubscriptionName();
 }
