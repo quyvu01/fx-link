@@ -9,6 +9,7 @@ public sealed class RoutingSlipEventsDefinition : ConsumerDefinition<RoutingSlip
     public override void Configure(IConsumerConfigurator<RoutingSlipEventsConsumer> options)
     {
         base.Configure(options);
-        options.ReceiveEndpoint(new Uri("queue:reverse-inventory-subscription"));
+        options.ReceiveEndpoint(new Uri("queue:reverse-inventory-subscription"),
+            c => c.AutoDeleteOnIdle(TimeSpan.FromSeconds(2)));
     }
 }
