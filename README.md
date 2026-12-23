@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/quyvu01/fx-link/actions/workflows/build-publish.yml"><img alt="CI" src="https://github.com/quyvu01/fx-link/actions/workflows/build-publish.yml/badge.svg?branch=master" /></a>
   <a href="https://www.nuget.org/packages/FxLink"><img alt="NuGet" src="https://img.shields.io/nuget/v/FxLink.svg" /></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" /></a>
 </p>
