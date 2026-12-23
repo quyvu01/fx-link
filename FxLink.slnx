@@ -18,12 +18,21 @@
     <Project Path="tests/FxLink.Nats.Tests/FxLink.Nats.Tests.csproj" />
     <Project Path="tests/FxLink.Tests/FxLink.Tests.csproj" />
   </Folder>
-  <Folder Name="/Samples/">
-    <Project Path="samples/Contracts/Contracts.csproj" />
-    <Project Path="samples/Observers/Observers.csproj" />
-    <Project Path="samples/Order/Order.csproj" />
-    <Project Path="samples/Payment/Payment.csproj" />
-    <Project Path="samples/StateMachine/StateMachine.csproj" />
-    <Project Path="samples\JobConsumer\JobConsumer.csproj" />
+  <Folder Name="/Samples/PubSub/">
+    <Project Path="samples/PubSub/PubSub.Analytics/PubSub.Analytics.csproj" />
+    <Project Path="samples/PubSub/PubSub.Contracts/PubSub.Contracts.csproj" />
+    <Project Path="samples/PubSub/PubSub.Email/PubSub.Email.csproj" />
+    <Project Path="samples/PubSub/PubSub.Publisher/PubSub.Publisher.csproj" />
+  </Folder>
+  <Folder Name="/Samples/RequestReply/">
+    <Project Path="samples/RequestReply/RequestReply.Catalog/RequestReply.Catalog.csproj" />
+    <Project Path="samples/RequestReply/RequestReply.Contracts/RequestReply.Contracts.csproj" />
+    <Project Path="samples/RequestReply/RequestReply.Pricing/RequestReply.Pricing.csproj" />
+  </Folder>
+  <Folder Name="/Samples/RoutingSlip/">
+    <Project Path="samples/RoutingSlip/RoutingSlip.Contracts/RoutingSlip.Contracts.csproj" />
+    <Project Path="samples/RoutingSlip/RoutingSlip.Inventory/RoutingSlip.Inventory.csproj" />
+    <Project Path="samples/RoutingSlip/RoutingSlip.Orders/RoutingSlip.Orders.csproj" />
+    <Project Path="samples/RoutingSlip/RoutingSlip.Payments/RoutingSlip.Payments.csproj" />
   </Folder>
 </Solution>

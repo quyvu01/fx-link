@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="PubSub.Contracts/PubSub.Contracts.csproj" />
+  <Project Path="PubSub.Publisher/PubSub.Publisher.csproj" />
+  <Project Path="PubSub.Email/PubSub.Email.csproj" />
+  <Project Path="PubSub.Analytics/PubSub.Analytics.csproj" />
+</Solution>

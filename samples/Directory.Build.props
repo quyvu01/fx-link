@@ -1,0 +1,13 @@
+<Project>
+
+    <!-- Every sample targets the current LTS and references the library projects, not the NuGet packages, so a
+         sample always runs against the code next to it. -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>disable</Nullable>
+        <LangVersion>latest</LangVersion>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+</Project>

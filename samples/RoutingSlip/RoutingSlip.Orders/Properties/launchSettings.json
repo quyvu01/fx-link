@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "RoutingSlip.Orders": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5301",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    }
+  }
+}

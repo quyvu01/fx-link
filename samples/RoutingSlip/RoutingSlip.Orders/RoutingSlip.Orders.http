@@ -1,0 +1,8 @@
+### Happy path: reserve stock -> charge -> confirm
+POST http://localhost:5301/orders?sku=keyboard&quantity=2&amount=99
+
+### A big charge revises the itinerary: a review step is added
+POST http://localhost:5301/orders?sku=monitor&quantity=1&amount=2500
+
+### The card is declined: the stock reservation is released
+POST http://localhost:5301/orders?sku=keyboard&quantity=2&amount=99&decline=true

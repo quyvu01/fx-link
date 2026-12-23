@@ -1,6 +1,0 @@
-@Observers_HostAddress = http://localhost:5192
-
-POST {{Observers_HostAddress}}/submit
-Accept: application/json
-
-###

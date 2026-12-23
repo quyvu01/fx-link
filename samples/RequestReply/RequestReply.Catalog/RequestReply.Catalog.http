@@ -1,0 +1,2 @@
+### Ask the pricing service for a price (start RequestReply.Pricing first, or this times out after 5 seconds)
+GET http://localhost:5201/prices/keyboard

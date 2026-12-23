@@ -1,0 +1,2 @@
+### Publish an order: both subscribers log it
+POST http://localhost:5101/orders?customer=Ada&total=42.50

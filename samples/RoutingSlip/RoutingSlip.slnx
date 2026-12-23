@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="RoutingSlip.Contracts/RoutingSlip.Contracts.csproj" />
+  <Project Path="RoutingSlip.Orders/RoutingSlip.Orders.csproj" />
+  <Project Path="RoutingSlip.Inventory/RoutingSlip.Inventory.csproj" />
+  <Project Path="RoutingSlip.Payments/RoutingSlip.Payments.csproj" />
+</Solution>

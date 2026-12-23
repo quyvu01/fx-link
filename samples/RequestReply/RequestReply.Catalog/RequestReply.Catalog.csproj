@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\..\src\FxLink\FxLink.csproj"/>
+        <ProjectReference Include="..\..\..\src\FxLink.RabbitMq\FxLink.RabbitMq.csproj"/>
+        <ProjectReference Include="..\RequestReply.Contracts\RequestReply.Contracts.csproj"/>
+    </ItemGroup>
+
+</Project>

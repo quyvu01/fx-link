@@ -1,0 +1,8 @@
+# The broker every sample talks to: RabbitMQ with the delayed-message exchange plugin that FxLink's retry and
+# schedule features use. Management UI: http://localhost:15672 (guest / guest).
+services:
+  rabbitmq:
+    image: masstransit/rabbitmq:latest
+    ports:
+      - "5672:5672"
+      - "15672:15672"
