@@ -35,6 +35,11 @@ public class RoutingSlipEndToEndTests
         public string Name { get; set; }
     }
 
+    public sealed class StepD
+    {
+        public string Name { get; set; }
+    }
+
     public sealed class LogA
     {
         public string Name { get; set; }
@@ -52,6 +57,12 @@ public class RoutingSlipEndToEndTests
         public bool CFaults { get; set; } = true;
         public bool BTerminates { get; set; }
         public bool CTerminates { get; set; }
+
+        // What B does with the steps after it: "insert" puts D in front of them, "replace" leaves D alone, "empty" none.
+        public string BRevision { get; set; }
+
+        // C adds D after the steps it has left, of which there are none.
+        public bool CRevises { get; set; }
         public string[] Events => [.. _events];
         public void Add(string value) => _events.Enqueue(value);
 
@@ -92,9 +103,16 @@ public class RoutingSlipEndToEndTests
             CancellationToken token = default)
         {
             recorder.Add("execute B");
-            return Task.FromResult(recorder.BTerminates
-                ? context.Terminate()
-                : context.Completed(new LogB { Name = context.Argument.Name }));
+            var log = new LogB { Name = context.Argument.Name };
+            if (recorder.BRevision is { } revision)
+                return Task.FromResult(context.ReviseItinerary(log, itinerary =>
+                {
+                    if (revision == "empty") return;
+                    itinerary.AddActivity(new StepD { Name = "d" });
+                    if (revision == "insert")
+                        itinerary.AddVariable("route", "express").AddActivitiesFromSourceItinerary();
+                }));
+            return Task.FromResult(recorder.BTerminates ? context.Terminate() : context.Completed(log));
         }
 
         public Task<ICompensatedResult> CompensateAsync(ICompensateContext<LogB> context,
@@ -113,9 +131,21 @@ public class RoutingSlipEndToEndTests
         {
             recorder.Add("execute C");
             if (recorder.CTerminates) return Task.FromResult(context.Terminate());
+            if (recorder.CRevises)
+                return Task.FromResult(context.ReviseItinerary(itinerary => itinerary
+                    .AddActivitiesFromSourceItinerary().AddActivity(new StepD { Name = "d" })));
             return Task.FromResult(recorder.CFaults
                 ? context.Fault(new InvalidOperationException("C failed"))
                 : context.Completed());
+        }
+    }
+
+    public sealed class ActivityD(Recorder recorder) : IExecuteActivity<StepD>
+    {
+        public Task<IExecuteResult> ExecuteAsync(IExecuteContext<StepD> context, CancellationToken token = default)
+        {
+            recorder.Add("execute D");
+            return Task.FromResult(context.Completed());
         }
     }
 
@@ -131,7 +161,8 @@ public class RoutingSlipEndToEndTests
             options.AddRoutingSlip(cfg => cfg
                 .AddActivity<ActivityA>()
                 .AddActivity<ActivityB>()
-                .AddActivity<ActivityC>());
+                .AddActivity<ActivityC>()
+                .AddActivity<ActivityD>());
         });
         return services.BuildServiceProvider();
     }
@@ -376,5 +407,98 @@ public class RoutingSlipEndToEndTests
 
         await Should.ThrowAsync<RoutingSlipException.ActivityNotResolved>(() =>
             ConsumerOf<StepA>(provider).ConsumeAsync(context));
+    }
+
+    [Fact]
+    public async Task An_activity_can_put_steps_in_front_of_the_ones_that_are_left()
+    {
+        var recorder = new Recorder { BRevision = "insert", CFaults = false };
+        await using var provider = Build(recorder);
+
+        await RunAsync(provider, subscribe: true);
+
+        (await WaitForAsync(recorder, 4)).ShouldBe(["execute A", "execute B", "execute D", "execute C"]);
+        (await WaitForEventsAsync(recorder, 6)).ShouldBe(
+            [RoutingSlipEventKind.ActivityCompleted, RoutingSlipEventKind.ActivityCompleted,
+                RoutingSlipEventKind.Revised, RoutingSlipEventKind.ActivityCompleted,
+                RoutingSlipEventKind.ActivityCompleted, RoutingSlipEventKind.Completed], ignoreOrder: true);
+        var revised = recorder.SlipEvents.Single(e => e.Kind == RoutingSlipEventKind.Revised);
+        revised.ActivityName.ShouldBe("ActivityB");
+        revised.PreviousSteps.ShouldBe([nameof(StepC)]);
+        revised.NewSteps.ShouldBe([nameof(StepD), nameof(StepC)]);
+        revised.Variables["route"].ShouldBe("express");
+    }
+
+    [Fact]
+    public async Task An_activity_can_replace_the_steps_that_are_left()
+    {
+        var recorder = new Recorder { BRevision = "replace" };
+        await using var provider = Build(recorder);
+
+        await RunAsync(provider, subscribe: true);
+
+        // C is never run, so nothing faults.
+        (await WaitForAsync(recorder, 4)).ShouldBe(["execute A", "execute B", "execute D"]);
+        (await WaitForEventsAsync(recorder, 5)).ShouldBe(
+            [RoutingSlipEventKind.ActivityCompleted, RoutingSlipEventKind.ActivityCompleted,
+                RoutingSlipEventKind.Revised, RoutingSlipEventKind.ActivityCompleted,
+                RoutingSlipEventKind.Completed], ignoreOrder: true);
+        var revised = recorder.SlipEvents.Single(e => e.Kind == RoutingSlipEventKind.Revised);
+        revised.PreviousSteps.ShouldBe([nameof(StepC)]);
+        revised.NewSteps.ShouldBe([nameof(StepD)]);
+    }
+
+    [Fact]
+    public async Task An_activity_that_revises_to_no_steps_ends_the_slip()
+    {
+        var recorder = new Recorder { BRevision = "empty" };
+        await using var provider = Build(recorder);
+
+        await RunAsync(provider, subscribe: true);
+
+        (await WaitForAsync(recorder, 3)).ShouldBe(["execute A", "execute B"]);
+        (await WaitForEventsAsync(recorder, 4)).ShouldBe(
+            [RoutingSlipEventKind.ActivityCompleted, RoutingSlipEventKind.ActivityCompleted,
+                RoutingSlipEventKind.Revised, RoutingSlipEventKind.Completed], ignoreOrder: true);
+        recorder.SlipEvents.Single(e => e.Kind == RoutingSlipEventKind.Revised).NewSteps.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_step_that_faults_after_a_revision_compensates_the_activity_that_revised()
+    {
+        var recorder = new Recorder { BRevision = "insert" };
+        await using var provider = Build(recorder);
+
+        await RunAsync(provider);
+
+        // B revised and completed, so it is undone like any other completed activity.
+        (await WaitForAsync(recorder, 6)).ShouldBe(
+            ["execute A", "execute B", "execute D", "execute C", "compensate B", "compensate A"]);
+    }
+
+    [Fact]
+    public async Task An_activity_with_no_steps_left_can_still_add_to_the_itinerary()
+    {
+        var recorder = new Recorder { CRevises = true };
+        await using var provider = Build(recorder);
+
+        await RunAsync(provider, subscribe: true);
+
+        (await WaitForAsync(recorder, 4)).ShouldBe(["execute A", "execute B", "execute C", "execute D"]);
+        (await WaitForEventsAsync(recorder, 6)).ShouldContain(RoutingSlipEventKind.Completed);
+        var revised = recorder.SlipEvents.Single(e => e.Kind == RoutingSlipEventKind.Revised);
+        revised.PreviousSteps.ShouldBeEmpty();
+        revised.NewSteps.ShouldBe([nameof(StepD)]);
+    }
+
+    [Fact]
+    public async Task A_revision_is_over_for_a_subscription_that_did_not_ask_for_it()
+    {
+        var recorder = new Recorder { BRevision = "replace" };
+        await using var provider = Build(recorder);
+
+        await RunAsync(provider, subscribe: true, events: RoutingSlipEventKind.Completed);
+
+        (await WaitForEventsAsync(recorder, 1)).ShouldBe([RoutingSlipEventKind.Completed]);
     }
 }

@@ -158,9 +158,7 @@ internal class RoutingSlipConsumer<TVariable>(
 
                 if (result.ExecuteResultState is ExecuteResultState.Revised)
                 {
-                    await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompleted, consumerType, argument,
-                        token: token);
-                    await RevisedAsync(result.RevisedItinerary, slip, token);
+                    await RevisedAsync(slip, result.RevisedItinerary, consumerType, argument, token: token);
                     return;
                 }
 
@@ -205,9 +203,8 @@ internal class RoutingSlipConsumer<TVariable>(
                             MessagingConstants.JsonSerializerOptions));
                     ActivityLogEntry[] activityLogs = [.. slip.ActivityLogs ?? [], completedEntry];
 
-                    await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompleted, consumerType, argument,
-                        completedEntry.LogJson, token: token);
-                    await RevisedAsync(result.RevisedItinerary, slip with { ActivityLogs = activityLogs }, token);
+                    await RevisedAsync(slip with { ActivityLogs = activityLogs }, result.RevisedItinerary, consumerType,
+                        argument, completedEntry.LogJson, token);
                     return;
                 }
 
@@ -229,8 +226,7 @@ internal class RoutingSlipConsumer<TVariable>(
     // last event of every slip that did not fault, and Terminated says that it ended early and what it skipped.
     private async Task TerminateAsync(SlipData slip, Type consumerType, object argument, CancellationToken token)
     {
-        var skipped = slip.RemainingItineraries?.Select(step =>
-            Type.GetType(step.AssemblyQualifiedName)?.Name ?? step.AssemblyQualifiedName).ToArray() ?? [];
+        var skipped = StepNames(slip.RemainingItineraries ?? []);
         logger.LogInformation(
             "[RoutingSlipConsumer] {Activity} terminated routing slip {TrackingNumber}; skipping {Count} step(s).",
             consumerType.Name, slip.TrackingNumber, skipped.Length);
@@ -241,22 +237,48 @@ internal class RoutingSlipConsumer<TVariable>(
         await PublishNextAsync(slip with { RemainingItineraries = [] }, token);
     }
 
-    private Task RevisedAsync(RevisedItinerary revisedItinerary, SlipData slip, CancellationToken token = default)
+    // The activity completed and replaced the steps after it. As in MassTransit it is a completed activity (its log stays,
+    // so it is compensated if a later step faults), and the slip goes on with the new steps. The new itinerary is built
+    // before anything is published: a step that cannot be built must not leave an ActivityCompleted behind for an
+    // activity the delivery will run again.
+    private async Task RevisedAsync(SlipData slip, RevisedItinerary revisedItinerary, Type consumerType, object argument,
+        string logJson = null, CancellationToken token = default)
     {
-        // build new Slip data.
-        List<ItineraryStep> currentItineraries = [];
-        var slipVariables = slip.Variables;
-        var revises = revisedItinerary.ItinerarySteps
-            .Aggregate(currentItineraries, (acc, next) => next switch
+        IReadOnlyList<ItineraryStep> previous = slip.RemainingItineraries ?? [];
+        List<ItineraryStep> steps = [];
+        foreach (var step in revisedItinerary.ItinerarySteps)
+        {
+            switch (step)
             {
-                ItineraryStep itineraryStep => [.. acc, itineraryStep],
-                RevisedItinerarySteps => [.. acc, .. slip.RemainingItineraries],
-                _ => acc
-            });
-        foreach (var revisedItineraryVariable in revisedItinerary.Variables)
-            slipVariables.Set(revisedItineraryVariable.Key, revisedItineraryVariable.Value);
-        return PublishNextAsync(slip with { RemainingItineraries = [.. revises], Variables = slipVariables }, token);
+                case ItineraryStep itineraryStep:
+                    steps.Add(itineraryStep);
+                    break;
+                case RevisedItinerarySteps:
+                    steps.AddRange(previous);
+                    break;
+                default:
+                    throw new InvalidOperationException(
+                        $"Routing slip {slip.TrackingNumber}: {step.GetType().Name} is not a step an itinerary can have.");
+            }
+        }
+
+        logger.LogInformation(
+            "[RoutingSlipConsumer] {Activity} revised the itinerary of routing slip {TrackingNumber}: {Previous} step(s) " +
+            "became {New}.", consumerType.Name, slip.TrackingNumber, previous.Count, steps.Count);
+
+        await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompleted, consumerType, argument, logJson,
+            token: token);
+
+        var variables = slip.Variables;
+        foreach (var variable in revisedItinerary.Variables) variables.Set(variable.Key, variable.Value);
+        var revised = slip with { RemainingItineraries = steps, Variables = variables };
+        await PublishEventAsync(revised, RoutingSlipEventKind.Revised, consumerType, argument,
+            previousSteps: StepNames(previous), newSteps: StepNames(steps), token: token);
+        await PublishNextAsync(revised, token);
     }
+
+    private static string[] StepNames(IEnumerable<ItineraryStep> steps) =>
+        [.. steps.Select(step => Type.GetType(step.AssemblyQualifiedName)?.Name ?? step.AssemblyQualifiedName)];
 
     private async Task PublishNextAsync(SlipData slip, CancellationToken token = default)
     {
@@ -378,8 +400,8 @@ internal class RoutingSlipConsumer<TVariable>(
     // on can never be missing its event. A failure to publish is logged and never touches the slip itself.
     private async Task PublishEventAsync(SlipData slip, RoutingSlipEventKind kind, Type activityType = null,
         object argument = null, string logJson = null, Exception exception = null,
-        IReadOnlyList<string> skippedSteps = null,
-        CancellationToken token = default)
+        IReadOnlyList<string> skippedSteps = null, IReadOnlyList<string> previousSteps = null,
+        IReadOnlyList<string> newSteps = null, CancellationToken token = default)
     {
         if (slip.Subscription is not { } subscription || (subscription.Events & kind) == 0) return;
         try
@@ -390,7 +412,7 @@ internal class RoutingSlipConsumer<TVariable>(
                 argument is null
                     ? null
                     : JsonSerializer.Serialize(argument, argument.GetType(), MessagingConstants.JsonSerializerOptions),
-                logJson, exception?.Message, skippedSteps);
+                logJson, exception?.Message, skippedSteps, previousSteps, newSteps);
 
             // Its own headers, not the slip's: the itinerary and the activity log are not for the subscriber.
             var publisher = services.GetRequiredService<IRoutingSlipPublisher<RoutingSlipEvent>>();

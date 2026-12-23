@@ -63,6 +63,8 @@ public enum RoutingSlipEventKind
 /// <param name="DataJson">The activity log as JSON.</param>
 /// <param name="ExceptionMessage">The failure, for faulted kinds.</param>
 /// <param name="SkippedSteps">For <c>Terminated</c>: the arguments of the steps that were skipped, in order.</param>
+/// <param name="PreviousSteps">For <c>Revised</c>: the steps that were left before the activity revised the itinerary.</param>
+/// <param name="NewSteps">For <c>Revised</c>: the steps that are left after it, in order.</param>
 public record RoutingSlipEvent(
     Guid TrackingNumber,
     RoutingSlipEventKind Kind,
@@ -72,4 +74,6 @@ public record RoutingSlipEvent(
     string ArgumentsJson = null,
     string DataJson = null,
     string ExceptionMessage = null,
-    IReadOnlyList<string> SkippedSteps = null);
+    IReadOnlyList<string> SkippedSteps = null,
+    IReadOnlyList<string> PreviousSteps = null,
+    IReadOnlyList<string> NewSteps = null);
