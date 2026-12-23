@@ -11,7 +11,7 @@ namespace FxLink.Entities;
 // isn't dead-lettered is, by construction, pending.
 public sealed class OutboxMessage
 {
-    public Guid Id { get; init; } = Statics.Id.New();
+    public Guid Id { get; init; } = Statics.MonotonicId.New();
     public Guid PartitionKey { get; init; }
     public long Sequence { get; set; }
     public string MessageType { get; init; }
