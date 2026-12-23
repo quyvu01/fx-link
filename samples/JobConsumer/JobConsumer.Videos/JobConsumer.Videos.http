@@ -1,0 +1,8 @@
+### Submit three conversions: they run one after the other
+POST http://localhost:5601/videos/convert?path=holiday.mp4&seconds=5
+
+###
+POST http://localhost:5601/videos/convert?path=birthday.mp4&seconds=5
+
+###
+POST http://localhost:5601/videos/convert?path=wedding.mp4&seconds=5

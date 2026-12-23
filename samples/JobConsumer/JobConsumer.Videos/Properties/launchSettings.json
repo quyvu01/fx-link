@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "JobConsumer.Videos": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5601",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    }
+  }
+}

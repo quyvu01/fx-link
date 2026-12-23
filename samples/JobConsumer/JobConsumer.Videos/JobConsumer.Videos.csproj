@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\..\src\FxLink\FxLink.csproj"/>
+        <ProjectReference Include="..\..\..\src\FxLink.EntityFramework\FxLink.EntityFramework.csproj"/>
+        <ProjectReference Include="..\..\..\src\FxLink.RabbitMq\FxLink.RabbitMq.csproj"/>
+        <ProjectReference Include="..\JobConsumer.Contracts\JobConsumer.Contracts.csproj"/>
+    </ItemGroup>
+
+</Project>

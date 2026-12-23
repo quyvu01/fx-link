@@ -1,0 +1,50 @@
+using System.Data;
+using FxLink.Abstractions;
+using FxLink.EntityFramework.Extensions;
+using FxLink.Extensions;
+using FxLink.RabbitMq.Extensions;
+using FxLink.Statics;
+using JobConsumer.Contracts;
+using JobConsumer.Videos;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddDbContext<JobsDbContext>(o => o.UseSqlite("Data Source=jobs.db"));
+
+builder.Services.AddFxLink(opts =>
+{
+    opts.AddConsumersFromAssemblies(typeof(Program).Assembly);
+    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "/"));
+    opts.UseRabbitMqDelayScheduler(); // the job state machines schedule their checks
+
+    opts.AddJobConsumerStateMachines(job =>
+        {
+            job.ConcurrentMessageLimit = 1; // one conversion at a time on this instance
+            job.SlotWaitTime = TimeSpan.FromSeconds(2);
+            job.StatusCheckInterval = TimeSpan.FromSeconds(10);
+            job.HeartbeatTimeout = TimeSpan.FromMinutes(1);
+            job.FinalizeCompleted = true;
+        })
+        .EntityFrameworkRepository(ef =>
+        {
+            ef.SetIsolationLevel(IsolationLevel.Serializable);
+            ef.DbContextFactory(sp => sp.GetRequiredService<JobsDbContext>());
+            ef.UseConcurrencyMode(mode => mode.Optimistic());
+        });
+});
+
+var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+    scope.ServiceProvider.GetRequiredService<JobsDbContext>().Database.EnsureCreated();
+
+// Submits a job and returns at once with its id; the conversion runs in the background.
+app.MapPost("/videos/convert", async (string path, int? seconds, IPublisher publisher, CancellationToken token) =>
+{
+    var jobId = Id.New();
+    await publisher.SubmitJobAsync<IConvertVideo>(jobId, new { VideoPath = path, Seconds = seconds ?? 5 }, token);
+    return Results.Accepted($"/videos/{jobId}", new { jobId });
+});
+
+app.Run();

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="JobConsumer.Contracts/JobConsumer.Contracts.csproj" />
+  <Project Path="JobConsumer.Videos/JobConsumer.Videos.csproj" />
+</Solution>
