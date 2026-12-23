@@ -1,8 +1,14 @@
-### Happy path: reserve stock -> charge -> confirm
-POST http://localhost:5301/orders?sku=keyboard&quantity=2&amount=99
+### Happy: reserve stock -> charge -> confirm
+POST http://localhost:5301/orders?sku=keyboard&quantity=2&amount=99&scenario=Happy
 
-### A big charge revises the itinerary: a review step is added
-POST http://localhost:5301/orders?sku=monitor&quantity=1&amount=2500
+### Revise: the payment step adds a review step to the itinerary while the slip runs
+POST http://localhost:5301/orders?sku=monitor&quantity=1&amount=2500&scenario=Revise
 
-### The card is declined: the stock reservation is released
-POST http://localhost:5301/orders?sku=keyboard&quantity=2&amount=99&decline=true
+### Terminate: the first step ends the slip, nothing after it runs and nothing is compensated
+POST http://localhost:5301/orders?sku=discontinued&quantity=1&amount=99&scenario=Terminate
+
+### Compensate: the payment faults, so the stock reservation is released
+POST http://localhost:5301/orders?sku=keyboard&quantity=2&amount=99&scenario=Compensate
+
+### Dynamic: a step reached by its queue name (queue:send-receipt) with an anonymous object
+POST http://localhost:5301/orders?sku=keyboard&quantity=1&amount=49&scenario=Dynamic

@@ -16,6 +16,10 @@ public sealed class RoutingSlipEventsConsumer(ILogger<RoutingSlipEventsConsumer>
                 logger.LogWarning("[Orders] Slip {Tracking}: {Activity} faulted: {Reason}", e.TrackingNumber,
                     e.ActivityName, e.ExceptionMessage);
                 break;
+            case RoutingSlipEventKind.Terminated:
+                logger.LogInformation("[Orders] Slip {Tracking} terminated, skipped: {Skipped}", e.TrackingNumber,
+                    string.Join(", ", e.SkippedSteps));
+                break;
             case RoutingSlipEventKind.Revised:
                 logger.LogInformation("[Orders] Slip {Tracking} revised: {Previous} -> {New}", e.TrackingNumber,
                     string.Join(", ", e.PreviousSteps), string.Join(", ", e.NewSteps));

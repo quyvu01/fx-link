@@ -8,7 +8,7 @@ against the code next to it.
 |---|---|---|
 | [`PubSub`](PubSub) | One publish, a copy for every consumer type | Publisher, Email, Analytics |
 | [`RequestReply`](RequestReply) | `IRequester<T>` and `ResponseAsync` with a timeout | Catalog (asks), Pricing (answers) |
-| [`RoutingSlip`](RoutingSlip) | Steps across services, compensation, revising the itinerary, slip events | Orders, Inventory, Payments |
+| [`RoutingSlip`](RoutingSlip) | Steps across services, picked by an `OrderScenario`: happy path, revise, terminate, compensate, and a step reached by queue name | Orders, Inventory, Payments |
 | [`StateMachine`](StateMachine) | A saga on EF Core + PostgreSQL: correlation, schedule, request, activity, observer | Reservations, Warehouse |
 | [`OutboxInbox`](OutboxInbox) | Transactional outbox and idempotent inbox on EF Core + PostgreSQL | Orders, Billing |
 | [`JobConsumer`](JobConsumer) | Long-running jobs with persisted state on EF Core + PostgreSQL | Videos |

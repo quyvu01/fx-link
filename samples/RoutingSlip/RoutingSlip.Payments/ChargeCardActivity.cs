@@ -7,13 +7,11 @@ namespace RoutingSlip.Payments;
 public sealed class ChargeCardActivity(ILogger<ChargeCardActivity> logger)
     : IExecuteActivity<ChargeCardArgs, ChargeCardLog>
 {
-    private const decimal ReviewAbove = 1000m;
-
     public Task<IExecuteResult<ChargeCardLog>> ExecuteAsync(IExecuteContext<ChargeCardArgs, ChargeCardLog> context,
         CancellationToken token = default)
     {
         var args = context.Argument;
-        if (args.Decline)
+        if (args.Scenario == OrderScenario.Compensate)
         {
             logger.LogWarning("[Payments] Card declined for order {OrderId}", args.OrderId);
 
@@ -25,11 +23,11 @@ public sealed class ChargeCardActivity(ILogger<ChargeCardActivity> logger)
         logger.LogInformation("[Payments] Charged {Amount} for order {OrderId} (payment {PaymentId})", args.Amount,
             args.OrderId, log.PaymentId);
 
-        if (args.Amount <= ReviewAbove) return Task.FromResult(context.Completed(log));
+        if (args.Scenario != OrderScenario.Revise) return Task.FromResult(context.Completed(log));
 
-        // A big charge changes the itinerary while the slip runs: a review goes in front of the steps that were left.
-        // This step still counts as completed, so it is compensated if something after it fails.
-        logger.LogInformation("[Payments] {Amount} is above {Limit}: adding a review step", args.Amount, ReviewAbove);
+        // Changes the itinerary while the slip runs: a review goes in front of the steps that were left. This step
+        // still counts as completed, so it is compensated if something after it fails.
+        logger.LogInformation("[Payments] Adding a review step to the slip of order {OrderId}", args.OrderId);
         return Task.FromResult(context.ReviseItinerary(log, itinerary => itinerary
             .AddActivity(new ReviewPaymentArgs { OrderId = args.OrderId, Amount = args.Amount })
             .AddActivitiesFromSourceItinerary()));

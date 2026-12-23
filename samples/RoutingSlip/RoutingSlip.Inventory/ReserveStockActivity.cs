@@ -11,6 +11,15 @@ public sealed class ReserveStockActivity(ILogger<ReserveStockActivity> logger)
         CancellationToken token = default)
     {
         var args = context.Argument;
+        if (args.Scenario == OrderScenario.Terminate)
+        {
+            // Ends the slip on purpose: not a fault, so nothing is compensated, and the steps after this one are
+            // skipped. Here it stands for a sku that is not sold anymore.
+            logger.LogInformation("[Inventory] {Sku} is not sold anymore: ending the slip of order {OrderId}",
+                args.Sku, args.OrderId);
+            return Task.FromResult(context.Terminate());
+        }
+
         var log = new ReserveStockLog { ReservationId = Guid.NewGuid(), Sku = args.Sku, Quantity = args.Quantity };
         logger.LogInformation("[Inventory] Reserved {Quantity} x {Sku} for order {OrderId} (reservation {ReservationId})",
             args.Quantity, args.Sku, args.OrderId, log.ReservationId);
