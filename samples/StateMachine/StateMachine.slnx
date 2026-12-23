@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="StateMachine.Contracts/StateMachine.Contracts.csproj" />
+  <Project Path="StateMachine.Reservations/StateMachine.Reservations.csproj" />
+  <Project Path="StateMachine.Warehouse/StateMachine.Warehouse.csproj" />
+</Solution>

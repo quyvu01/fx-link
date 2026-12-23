@@ -35,4 +35,9 @@
     <Project Path="samples/RoutingSlip/RoutingSlip.Orders/RoutingSlip.Orders.csproj" />
     <Project Path="samples/RoutingSlip/RoutingSlip.Payments/RoutingSlip.Payments.csproj" />
   </Folder>
+  <Folder Name="/Samples/StateMachine/">
+    <Project Path="samples/StateMachine/StateMachine.Contracts/StateMachine.Contracts.csproj" />
+    <Project Path="samples/StateMachine/StateMachine.Reservations/StateMachine.Reservations.csproj" />
+    <Project Path="samples/StateMachine/StateMachine.Warehouse/StateMachine.Warehouse.csproj" />
+  </Folder>
 </Solution>

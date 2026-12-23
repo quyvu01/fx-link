@@ -1,0 +1,11 @@
+### Reserve 3 keyboards (a fixed id makes the next calls easy)
+POST http://localhost:5401/reservations?orderId=11111111-1111-1111-1111-111111111111&sku=keyboard&quantity=3
+
+### Where is it?
+GET http://localhost:5401/reservations/11111111-1111-1111-1111-111111111111
+
+### Confirm: the state machine asks StateMachine.Warehouse (sku OUT_OF_STOCK cancels, SILENT times out)
+POST http://localhost:5401/reservations/11111111-1111-1111-1111-111111111111/confirm
+
+### Release part of it, then all of it (the instance is completed and removed)
+POST http://localhost:5401/reservations/11111111-1111-1111-1111-111111111111/release?quantity=1
