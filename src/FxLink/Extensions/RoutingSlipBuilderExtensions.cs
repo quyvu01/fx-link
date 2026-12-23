@@ -11,11 +11,11 @@ public static class RoutingSlipBuilderExtensions
     // time on both ends, so this is just an ordinary AddArgument<TArguments> call with
     // TArguments = DynamicRoutingMessage. The actual destination and payload travel as DATA inside
     // it — see DynamicRoutingMessage's own comment for why that matters on the receiving side.
-    public static IRoutingSlipBuilder AddArgument(this IRoutingSlipBuilder builder, Uri uri, object arguments)
+    public static IRoutingSlipBuilder AddActivity(this IRoutingSlipBuilder builder, Uri uri, object arguments)
     {
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(arguments);
         var json = JsonSerializer.Serialize(arguments, MessagingConstants.JsonSerializerOptions);
-        return builder.AddArgument(new DynamicRoutingMessage(uri.ToString(), json));
+        return builder.AddActivity(new DynamicRoutingMessage(uri.ToString(), json));
     }
 }

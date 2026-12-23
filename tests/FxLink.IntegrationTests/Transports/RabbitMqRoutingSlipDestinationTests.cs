@@ -82,12 +82,12 @@ public class RabbitMqRoutingSlipDestinationTests
             await executor.RunAsync(cfg =>
             {
                 cfg.AddTrackingNumber(Guid.NewGuid());
-                cfg.AddArgument(new Uri("queue:it-destination-alpha"), new { Name = $"alpha-{tag}" });
+                cfg.AddActivity(new Uri("queue:it-destination-alpha"), new { Name = $"alpha-{tag}" });
             });
             await executor.RunAsync(cfg =>
             {
                 cfg.AddTrackingNumber(Guid.NewGuid());
-                cfg.AddArgument(new Uri("queue:it-destination-beta"), new { Name = $"beta-{tag}" });
+                cfg.AddActivity(new Uri("queue:it-destination-beta"), new { Name = $"beta-{tag}" });
             });
 
             await Polling.WaitUntilAsync(() =>

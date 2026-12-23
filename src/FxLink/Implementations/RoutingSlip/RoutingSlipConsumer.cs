@@ -156,6 +156,14 @@ internal class RoutingSlipConsumer<TVariable>(
                     return;
                 }
 
+                if (result.ExecuteResultState is ExecuteResultState.Revised)
+                {
+                    await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompleted, consumerType, argument,
+                        token: token);
+                    await RevisedAsync(result.RevisedItinerary, slip, token);
+                    return;
+                }
+
                 await PublishEventAsync(slip, RoutingSlipEventKind.ActivityFaulted, consumerType, argument,
                     exception: result.Exception, token: token);
                 logger.LogWarning(result.Exception,
@@ -171,20 +179,35 @@ internal class RoutingSlipConsumer<TVariable>(
                 {
                     var completedEntry = new ActivityLogEntry(
                         argumentType.AssemblyQualifiedName,
-                        result.Log?.GetType().AssemblyQualifiedName,
-                        JsonSerializer.Serialize(result.Log, result.Log?.GetType() ?? typeof(object),
+                        result.Logs?.GetType().AssemblyQualifiedName,
+                        JsonSerializer.Serialize(result.Logs, result.Logs?.GetType() ?? typeof(object),
                             MessagingConstants.JsonSerializerOptions));
-                    ActivityLogEntry[] updatedActivityLog = [.. slip.ActivityLogs ?? [], completedEntry];
+                    ActivityLogEntry[] activityLogs = [.. slip.ActivityLogs ?? [], completedEntry];
 
                     await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompleted, consumerType, argument,
                         completedEntry.LogJson, token: token);
-                    await PublishNextAsync(slip with { ActivityLogs = updatedActivityLog }, token);
+                    await PublishNextAsync(slip with { ActivityLogs = activityLogs }, token);
                     return;
                 }
 
                 if (result.ExecuteResultState is ExecuteResultState.Terminated)
                 {
                     await TerminateAsync(slip, consumerType, argument, token);
+                    return;
+                }
+
+                if (result.ExecuteResultState is ExecuteResultState.Revised)
+                {
+                    var completedEntry = new ActivityLogEntry(
+                        argumentType.AssemblyQualifiedName,
+                        result.Logs?.GetType().AssemblyQualifiedName,
+                        JsonSerializer.Serialize(result.Logs, result.Logs?.GetType() ?? typeof(object),
+                            MessagingConstants.JsonSerializerOptions));
+                    ActivityLogEntry[] activityLogs = [.. slip.ActivityLogs ?? [], completedEntry];
+
+                    await PublishEventAsync(slip, RoutingSlipEventKind.ActivityCompleted, consumerType, argument,
+                        completedEntry.LogJson, token: token);
+                    await RevisedAsync(result.RevisedItinerary, slip with { ActivityLogs = activityLogs }, token);
                     return;
                 }
 
@@ -216,6 +239,23 @@ internal class RoutingSlipConsumer<TVariable>(
         await PublishEventAsync(slip, RoutingSlipEventKind.Terminated, consumerType, argument, skippedSteps: skipped,
             token: token);
         await PublishNextAsync(slip with { RemainingItineraries = [] }, token);
+    }
+
+    private Task RevisedAsync(RevisedItinerary revisedItinerary, SlipData slip, CancellationToken token = default)
+    {
+        // build new Slip data.
+        List<ItineraryStep> currentItineraries = [];
+        var slipVariables = slip.Variables;
+        var revises = revisedItinerary.ItinerarySteps
+            .Aggregate(currentItineraries, (acc, next) => next switch
+            {
+                ItineraryStep itineraryStep => [.. acc, itineraryStep],
+                RevisedItinerarySteps => [.. acc, .. slip.RemainingItineraries],
+                _ => acc
+            });
+        foreach (var revisedItineraryVariable in revisedItinerary.Variables)
+            slipVariables.Set(revisedItineraryVariable.Key, revisedItineraryVariable.Value);
+        return PublishNextAsync(slip with { RemainingItineraries = [.. revises], Variables = slipVariables }, token);
     }
 
     private async Task PublishNextAsync(SlipData slip, CancellationToken token = default)

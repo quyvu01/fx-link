@@ -8,6 +8,7 @@ public interface IExecuteContext<out TArgument> : IContext where TArgument : cla
     IExecuteResult Completed();
     IExecuteResult Fault(Exception exception = null);
     IExecuteResult Terminate();
+    IExecuteResult ReviseItinerary(Action<IItineraryBuilder> builder);
 }
 
 public interface IExecuteContext<out TArgument, TLog> : IContext
@@ -18,4 +19,5 @@ public interface IExecuteContext<out TArgument, TLog> : IContext
     IExecuteResult<TLog> Completed(TLog logs);
     IExecuteResult<TLog> Fault(Exception exception = null);
     IExecuteResult<TLog> Terminate();
+    IExecuteResult<TLog> ReviseItinerary(TLog logs, Action<IItineraryBuilder> builder);
 }

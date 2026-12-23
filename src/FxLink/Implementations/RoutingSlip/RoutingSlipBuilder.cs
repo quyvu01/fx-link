@@ -16,14 +16,14 @@ internal sealed class RoutingSlipBuilder : IRoutingSlipBuilder
     private readonly List<ItineraryStep> _itinerarySteps = [];
     private readonly Dictionary<string, object> _headerBags = [];
 
-    public IRoutingSlipBuilder AddArgument<TArgument>(TArgument arguments)
+    public IRoutingSlipBuilder AddActivity<TArguments>(TArguments arguments)
     {
         var json = JsonSerializer.Serialize(arguments, MessagingConstants.JsonSerializerOptions);
-        _itinerarySteps.Add(new ItineraryStep(typeof(TArgument).AssemblyQualifiedName, json));
+        _itinerarySteps.Add(new ItineraryStep(typeof(TArguments).AssemblyQualifiedName, json));
         return this;
     }
 
-    public IRoutingSlipBuilder SetVariable(string key, object value)
+    public IRoutingSlipBuilder AddVariable(string key, object value)
     {
         _headerBags[key] = value;
         return this;

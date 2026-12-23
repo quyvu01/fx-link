@@ -23,14 +23,14 @@ public class TestOrderConsumer(ILogger<TestOrderConsumer> logger, IRoutingSlipEx
         await executor.RunAsync(cfg =>
         {
             cfg
-                .AddArgument(new ReserveInventoryArgs { Name = message.Name, Quantity = 1 })
-                .AddArgument(new Uri("queue:reverse-inventory-args"), new { message.Name })
-                .AddArgument(new AddOrderArgs { Name = message.Name })
-                .AddArgument(new ChargeOrderPaymentArgs { Name = message.Name, Amount = 100 })
-                .AddArgument(
+                .AddActivity(new ReserveInventoryArgs { Name = message.Name, Quantity = 1 })
+                .AddActivity(new Uri("queue:reverse-inventory-args"), new { message.Name })
+                .AddActivity(new AddOrderArgs { Name = message.Name })
+                .AddActivity(new ChargeOrderPaymentArgs { Name = message.Name, Amount = 100 })
+                .AddActivity(
                     new ConfirmOrderArgs { Name = message.Name, IsFaultSimulation = message.IsFaultSimulation })
-                .AddArgument(new NotifyCustomerArgs { Name = message.Name })
-                .SetVariable("customerId", 123);
+                .AddActivity(new NotifyCustomerArgs { Name = message.Name })
+                .AddVariable("customerId", 123);
 
             cfg.AddTrackingNumber(Id.New());
 

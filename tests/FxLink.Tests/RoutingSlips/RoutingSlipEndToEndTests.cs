@@ -142,9 +142,9 @@ public class RoutingSlipEndToEndTests
         {
             cfg.AddTrackingNumber(tracking ?? Guid.NewGuid());
             if (subscribe) cfg.AddSubscription(events);
-            cfg.AddArgument(new StepA { Name = "a" });
-            cfg.AddArgument(new StepB { Name = "b" });
-            if (includeC) cfg.AddArgument(new StepC { Name = "c" });
+            cfg.AddActivity(new StepA { Name = "a" });
+            cfg.AddActivity(new StepB { Name = "b" });
+            if (includeC) cfg.AddActivity(new StepC { Name = "c" });
         });
 
     private static async Task<string[]> WaitForAsync(Recorder recorder, int count)
@@ -327,7 +327,7 @@ public class RoutingSlipEndToEndTests
 
         await Should.ThrowAsync<RoutingSlipException.MissingTrackingNumber>(() =>
             provider.GetRequiredService<IRoutingSlipExecutor>()
-                .RunAsync(cfg => cfg.AddArgument(new StepA { Name = "a" })));
+                .RunAsync(cfg => cfg.AddActivity(new StepA { Name = "a" })));
     }
 
     [Fact]

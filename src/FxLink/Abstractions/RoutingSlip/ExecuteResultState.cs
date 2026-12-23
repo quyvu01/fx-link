@@ -12,5 +12,6 @@ public enum ExecuteResultState
     /// <summary>
     /// The activity did its work and ends the routing slip there: the steps after it are skipped, and the slip completes.
     /// </summary>
-    Terminated
+    Terminated,
+    Revised
 }

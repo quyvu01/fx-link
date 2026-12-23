@@ -11,6 +11,10 @@ public sealed class DynamicActivity(ILogger<DynamicActivity> logger) : IExecuteA
     {
         logger.LogInformation("Start consuming message for [DynamicArgs]: {@Args}", context.Argument);
         await Task.Delay(TimeSpan.FromSeconds(3), token);
+        return context.ReviseItinerary(c =>
+        {
+            c.AddActivity(new RevisedArgs { Name = "Test revising" });
+        });
         return context.Completed();
     }
 }

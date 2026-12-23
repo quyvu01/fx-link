@@ -1,4 +1,5 @@
 using FxLink.Abstractions.RoutingSlip;
+using FxLink.Contexts;
 
 namespace FxLink.Implementations.RoutingSlip;
 
@@ -6,6 +7,7 @@ internal class ExecuteResult(ExecuteResultState executeResultState) : IExecuteRe
 {
     public ExecuteResultState ExecuteResultState { get; } = executeResultState;
     public Exception Exception { get; private set; }
+    public RevisedItinerary RevisedItinerary { get; internal set; }
     internal void Fault(Exception exception = null) => Exception = exception;
 }
 
@@ -15,4 +17,12 @@ internal sealed class ExecuteResult<TLog>(ExecuteResultState executeResultState,
     public TLog Log { get; } = log;
 }
 
-internal sealed record ExecuteResultWithLog(ExecuteResultState ExecuteResultState, object Log, Exception Exception);
+internal sealed record ExecuteResultWithLog(
+    ExecuteResultState ExecuteResultState,
+    object Logs,
+    Exception Exception,
+    RevisedItinerary RevisedItinerary = null);
+
+public sealed record RevisedItinerary(
+    IReadOnlyCollection<IItineraryStep> ItinerarySteps,
+    IHeaders Variables);

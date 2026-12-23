@@ -22,6 +22,15 @@ internal class ExecuteContext<TArgument> : AbstractContext, IExecuteContext<TArg
 
     public IExecuteResult Terminate() => new ExecuteResult(ExecuteResultState.Terminated);
 
+    public IExecuteResult ReviseItinerary(Action<IItineraryBuilder> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var itineraryBuilder = new ItineraryBuilder();
+        builder.Invoke(itineraryBuilder);
+        var revisedItinerary = new RevisedItinerary(itineraryBuilder.ItinerarySteps, itineraryBuilder.Variables);
+        return new ExecuteResult(ExecuteResultState.Revised) { RevisedItinerary = revisedItinerary };
+    }
+
     public TArgument Argument { get; }
 
     public IExecuteResult Completed() => new ExecuteResult(ExecuteResultState.Completed);
@@ -45,6 +54,15 @@ internal sealed class ExecuteContext<TArgument, TLog> : AbstractContext, IExecut
     }
 
     public IExecuteResult<TLog> Terminate() => new ExecuteResult<TLog>(ExecuteResultState.Terminated);
+
+    public IExecuteResult<TLog> ReviseItinerary(TLog logs, Action<IItineraryBuilder> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var itineraryBuilder = new ItineraryBuilder();
+        builder.Invoke(itineraryBuilder);
+        var revisedItinerary = new RevisedItinerary(itineraryBuilder.ItinerarySteps, itineraryBuilder.Variables);
+        return new ExecuteResult<TLog>(ExecuteResultState.Revised, logs) { RevisedItinerary = revisedItinerary };
+    }
 
     public TArgument Argument { get; }
     public TLog Log { get; private set; }

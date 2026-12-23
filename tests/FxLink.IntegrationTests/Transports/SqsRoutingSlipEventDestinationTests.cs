@@ -96,13 +96,13 @@ public class SqsRoutingSlipEventDestinationTests
             {
                 cfg.AddTrackingNumber(alphaSlip);
                 cfg.AddSubscription();
-                cfg.AddArgument(new EventStep { Name = "alpha" });
+                cfg.AddActivity(new EventStep { Name = "alpha" });
             });
             await executor.RunAsync(cfg =>
             {
                 cfg.AddTrackingNumber(betaSlip);
                 cfg.AddSubscription();
-                cfg.AddArgument(new EventStep { Name = "beta" });
+                cfg.AddActivity(new EventStep { Name = "beta" });
             });
 
             // Each slip has two events: its one activity completing, and the slip completing. Each consumer has a
