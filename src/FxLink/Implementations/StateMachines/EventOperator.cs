@@ -175,6 +175,8 @@ internal sealed class EventOperator<TInstance, TMessage>(IEvent<TMessage> @event
             var consumerContext = new ConsumeContext<TMessage>
             (context.Message, context.Headers, context.CorrelationId, context.RequesterId,
                 messageId: context.MessageId);
+            // ResponseAsync resolves the reply connector from the container, which this new context knows nothing of.
+            consumerContext.SetPayload(context.GetPayload<IServiceProvider>());
             await consumerContext.ResponseAsync(message, ct);
         }
     }
