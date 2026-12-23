@@ -30,7 +30,7 @@ builder.Services.AddFxLink(opts =>
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
-    scope.ServiceProvider.GetRequiredService<BillingDbContext>().Database.EnsureCreated();
+    scope.ServiceProvider.GetRequiredService<BillingDbContext>().Database.Migrate();
 
 app.MapGet("/invoices", async (BillingDbContext db, CancellationToken token) =>
     await db.Invoices.AsNoTracking().ToListAsync(token));

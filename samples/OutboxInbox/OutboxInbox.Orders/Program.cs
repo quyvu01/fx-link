@@ -28,7 +28,7 @@ builder.Services.AddFxLink(opts =>
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
-    scope.ServiceProvider.GetRequiredService<OrdersDbContext>().Database.EnsureCreated();
+    scope.ServiceProvider.GetRequiredService<OrdersDbContext>().Database.Migrate();
 
 // The order and its OrderPlaced message are saved together, or not at all.
 app.MapPost("/orders", async (string customer, decimal total, bool? crash, OrdersDbContext db, IPublisher publisher,

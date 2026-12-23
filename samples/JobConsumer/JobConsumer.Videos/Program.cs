@@ -41,7 +41,7 @@ builder.Services.AddFxLink(opts =>
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
-    scope.ServiceProvider.GetRequiredService<JobsDbContext>().Database.EnsureCreated();
+    scope.ServiceProvider.GetRequiredService<JobsDbContext>().Database.Migrate();
 
 // Submits a job and returns at once with its id; the conversion runs in the background.
 app.MapPost("/videos/convert", async (string path, int? seconds, IPublisher publisher, CancellationToken token) =>

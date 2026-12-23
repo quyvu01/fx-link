@@ -29,4 +29,6 @@ host; its management UI is on <http://localhost:15672>.
 
 The clusters that use a database (`StateMachine`, `OutboxInbox`, `JobConsumer`) use PostgreSQL, which the same
 `docker-compose.yml` starts (`postgres` / `postgres` on `localhost:5432`). Each service creates its own database on
-start, so there is nothing to migrate; to point a service elsewhere set `ConnectionStrings__Db`.
+start and applies its EF Core migrations (`Migrations/` in the project); to point a service elsewhere set
+`ConnectionStrings__Db`. After changing a model, add a migration from the repository root with
+`dotnet ef migrations add <Name> --project samples/<Cluster>/<Service> --context <DbContext>`.

@@ -37,7 +37,7 @@ builder.Services.AddFxLink(opts =>
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
-    scope.ServiceProvider.GetRequiredService<ReservationDbContext>().Database.EnsureCreated();
+    scope.ServiceProvider.GetRequiredService<ReservationDbContext>().Database.Migrate();
 
 app.MapPost("/reservations", async (Guid? orderId, string sku, int quantity, IPublisher publisher, CancellationToken token) =>
 {
