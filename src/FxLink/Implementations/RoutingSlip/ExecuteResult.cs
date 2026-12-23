@@ -23,6 +23,6 @@ internal sealed record ExecuteResultWithLog(
     Exception Exception,
     RevisedItinerary RevisedItinerary = null);
 
-public sealed record RevisedItinerary(
+internal sealed record RevisedItinerary(
     IReadOnlyCollection<IItineraryStep> ItinerarySteps,
     IHeaders Variables);

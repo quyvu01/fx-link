@@ -501,4 +501,27 @@ public class RoutingSlipEndToEndTests
 
         (await WaitForEventsAsync(recorder, 1)).ShouldBe([RoutingSlipEventKind.Completed]);
     }
+
+    [Fact]
+    public void An_itinerary_refuses_a_step_without_arguments_and_a_variable_without_a_key()
+    {
+        var itinerary = new ItineraryBuilder();
+
+        Should.Throw<ArgumentNullException>(() => itinerary.AddActivity<StepD>(null));
+        Should.Throw<ArgumentException>(() => itinerary.AddVariable(" ", "x"));
+        var slip = new RoutingSlipBuilder();
+        Should.Throw<ArgumentNullException>(() => slip.AddActivity<StepA>(null));
+        Should.Throw<ArgumentException>(() => slip.AddVariable(null, "x"));
+    }
+
+    [Fact]
+    public void The_steps_that_were_left_can_be_put_back_only_once()
+    {
+        var itinerary = new ItineraryBuilder();
+
+        itinerary.AddActivitiesFromSourceItinerary().AddActivity(new StepD { Name = "d" })
+            .AddActivitiesFromSourceItinerary();
+
+        itinerary.ItinerarySteps.Count.ShouldBe(2);
+    }
 }

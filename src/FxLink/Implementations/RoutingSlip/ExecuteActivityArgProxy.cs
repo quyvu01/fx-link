@@ -59,7 +59,7 @@ internal class ExecuteActivityProxy<TArgument, TLog>(IExecuteActivity<TArgument,
             var executeContext = new ExecuteContext<TArgument, TLog>((TArgument)argument, context);
             var result = await ExecuteAsync(executeContext, token);
             return new ExecuteResultWithLog(result.ExecuteResultState, result.Log, result.Exception,
-                result.RevisedItinerary);
+                (result as ExecuteResult)?.RevisedItinerary);
         }
         catch (Exception e)
         {

@@ -158,7 +158,7 @@ internal class RoutingSlipConsumer<TVariable>(
 
                 if (result.ExecuteResultState is ExecuteResultState.Revised)
                 {
-                    await RevisedAsync(slip, result.RevisedItinerary, consumerType, argument, token: token);
+                    await RevisedAsync(slip, RevisedOf(result, slip), consumerType, argument, token: token);
                     return;
                 }
 
@@ -244,7 +244,7 @@ internal class RoutingSlipConsumer<TVariable>(
     private async Task RevisedAsync(SlipData slip, RevisedItinerary revisedItinerary, Type consumerType, object argument,
         string logJson = null, CancellationToken token = default)
     {
-        IReadOnlyList<ItineraryStep> previous = slip.RemainingItineraries ?? [];
+        var previous = slip.RemainingItineraries ?? [];
         List<ItineraryStep> steps = [];
         foreach (var step in revisedItinerary.ItinerarySteps)
         {
@@ -276,6 +276,13 @@ internal class RoutingSlipConsumer<TVariable>(
             previousSteps: StepNames(previous), newSteps: StepNames(steps), token: token);
         await PublishNextAsync(revised, token);
     }
+
+    // Only the result of ExecuteContext.ReviseItinerary carries an itinerary; an IExecuteResult of any other make cannot
+    // say it was revised.
+    private static RevisedItinerary RevisedOf(IExecuteResult result, SlipData slip) =>
+        (result as ExecuteResult)?.RevisedItinerary ?? throw new InvalidOperationException(
+            $"Routing slip {slip.TrackingNumber}: the result says the itinerary was revised but does not carry one. " +
+            "Return the result of IExecuteContext.ReviseItinerary.");
 
     private static string[] StepNames(IEnumerable<ItineraryStep> steps) =>
         [.. steps.Select(step => Type.GetType(step.AssemblyQualifiedName)?.Name ?? step.AssemblyQualifiedName)];

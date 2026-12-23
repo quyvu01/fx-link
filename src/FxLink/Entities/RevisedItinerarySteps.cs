@@ -2,4 +2,4 @@ using FxLink.Abstractions.RoutingSlip;
 
 namespace FxLink.Entities;
 
-public record RevisedItinerarySteps : IItineraryStep;
+internal sealed record RevisedItinerarySteps : IItineraryStep;

@@ -18,6 +18,7 @@ internal sealed class RoutingSlipBuilder : IRoutingSlipBuilder
 
     public IRoutingSlipBuilder AddActivity<TArguments>(TArguments arguments)
     {
+        ArgumentNullException.ThrowIfNull(arguments);
         var json = JsonSerializer.Serialize(arguments, MessagingConstants.JsonSerializerOptions);
         _itinerarySteps.Add(new ItineraryStep(typeof(TArguments).AssemblyQualifiedName, json));
         return this;
@@ -25,6 +26,7 @@ internal sealed class RoutingSlipBuilder : IRoutingSlipBuilder
 
     public IRoutingSlipBuilder AddVariable(string key, object value)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
         _headerBags[key] = value;
         return this;
     }
