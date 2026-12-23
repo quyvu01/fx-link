@@ -422,12 +422,13 @@ opts.AddRoutingSlip(slip => slip
 
 // run it from a consumer
 await executor.RunAsync(cfg => cfg
-    .AddArgument(new ReserveInventoryArgs { Quantity = 1 })
-    .AddArgument(new ChargePaymentArgs { Amount = 100 })
-    .SetVariable("customerId", 123), token);
+    .AddActivity(new ReserveInventoryArgs { Quantity = 1 })
+    .AddActivity(new ChargePaymentArgs { Amount = 100 })
+    .AddVariable("customerId", 123), token);
 ```
 
-A working five-step order saga lives in [`samples/Order/TestRoutingSlip`](samples/Order/TestRoutingSlip).
+A three-service order slip, with compensation, a revised itinerary and slip events, lives in
+[`samples/RoutingSlip`](samples/RoutingSlip).
 
 ## Building and testing
 
@@ -439,8 +440,9 @@ dotnet test tests/FxLink.Nats.Tests/FxLink.Nats.Tests.csproj
 ```
 
 `global.json` pins the .NET 11 SDK; the libraries multi-target .NET 8, 9, 10 and 11. The transport tests that
-need a live broker are not part of the automated suites — the sample apps under `samples/` (`Order`,
-`Payment`, `StateMachine`, `JobConsumer`) are runnable end-to-end demos.
+need a live broker are not part of the automated suites — the sample clusters under [`samples/`](samples)
+(`PubSub`, `RequestReply`, `RoutingSlip`, `StateMachine`, `OutboxInbox`, `JobConsumer`, `Pipeline`) are runnable
+end-to-end demos, each a small solution with its own `.slnx` and a shared RabbitMQ `docker-compose.yml`.
 
 ## Contributing
 
