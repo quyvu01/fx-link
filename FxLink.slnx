@@ -27,6 +27,11 @@
     <Project Path="samples/OutboxInbox/OutboxInbox.Contracts/OutboxInbox.Contracts.csproj" />
     <Project Path="samples/OutboxInbox/OutboxInbox.Orders/OutboxInbox.Orders.csproj" />
   </Folder>
+  <Folder Name="/Samples/Pipeline/">
+    <Project Path="samples/Pipeline/Pipeline.Contracts/Pipeline.Contracts.csproj" />
+    <Project Path="samples/Pipeline/Pipeline.Producer/Pipeline.Producer.csproj" />
+    <Project Path="samples/Pipeline/Pipeline.Worker/Pipeline.Worker.csproj" />
+  </Folder>
   <Folder Name="/Samples/PubSub/">
     <Project Path="samples/PubSub/PubSub.Analytics/PubSub.Analytics.csproj" />
     <Project Path="samples/PubSub/PubSub.Contracts/PubSub.Contracts.csproj" />

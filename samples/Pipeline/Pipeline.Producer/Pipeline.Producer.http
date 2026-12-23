@@ -1,0 +1,23 @@
+### Succeeds on the first try
+POST http://localhost:5701/payments?amount=10&behavior=ok
+
+### Fails twice, then succeeds (retried after 1s and 2s)
+POST http://localhost:5701/payments?amount=10&behavior=flaky
+
+### Bad data: ignored by the retry policy, straight to the dead-letter queue
+POST http://localhost:5701/payments?amount=10&behavior=invalid
+
+### Always fails: retried, then dead-lettered
+POST http://localhost:5701/payments?amount=10&behavior=broken
+
+### Four counts of the same sku: handled in groups of three, or after five seconds
+POST http://localhost:5701/stock?sku=keyboard&quantity=1
+
+###
+POST http://localhost:5701/stock?sku=keyboard&quantity=2
+
+###
+POST http://localhost:5701/stock?sku=keyboard&quantity=3
+
+###
+POST http://localhost:5701/stock?sku=keyboard&quantity=4

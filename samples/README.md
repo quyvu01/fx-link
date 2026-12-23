@@ -1,0 +1,31 @@
+# FxLink samples
+
+Each folder is a small solution of its own (open the `.slnx` inside it), made of a `Contracts` project and one
+project per service. They all run on RabbitMQ and reference the library projects in `src`, so a sample always runs
+against the code next to it.
+
+| Cluster | What it shows | Services |
+|---|---|---|
+| [`PubSub`](PubSub) | One publish, a copy for every consumer type | Publisher, Email, Analytics |
+| [`RequestReply`](RequestReply) | `IRequester<T>` and `ResponseAsync` with a timeout | Catalog (asks), Pricing (answers) |
+| [`RoutingSlip`](RoutingSlip) | Steps across services, compensation, revising the itinerary, slip events | Orders, Inventory, Payments |
+| [`StateMachine`](StateMachine) | A saga on EF Core + SQLite: correlation, schedule, request, activity, observer | Reservations, Warehouse |
+| [`OutboxInbox`](OutboxInbox) | Transactional outbox and idempotent inbox on EF Core + SQLite | Orders, Billing |
+| [`JobConsumer`](JobConsumer) | Long-running jobs with persisted state on EF Core + SQLite | Videos |
+| [`Pipeline`](Pipeline) | Retry, dead-lettering, batching, publish and consume observers | Producer, Worker |
+
+## Running one
+
+```bash
+docker compose -f samples/docker-compose.yml up -d     # RabbitMQ with the delayed-message plugin
+dotnet run --project samples/PubSub/PubSub.Email       # one terminal per service
+dotnet run --project samples/PubSub/PubSub.Analytics
+dotnet run --project samples/PubSub/PubSub.Publisher
+```
+
+Every web service has a `.http` file next to its `Program.cs` with the requests to send, and logs what it does with
+a `[ServiceName]` prefix. The broker is expected on `localhost:5672` with the default `guest` user and the `/` virtual
+host; its management UI is on <http://localhost:15672>.
+
+The clusters that use a database (`StateMachine`, `OutboxInbox`, `JobConsumer`) keep it in a SQLite file in the
+service's output folder and create it on start, so there is nothing to migrate. Delete the file to start clean.

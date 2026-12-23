@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "Pipeline.Producer": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5701",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    }
+  }
+}

@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Pipeline.Contracts/Pipeline.Contracts.csproj" />
+  <Project Path="Pipeline.Producer/Pipeline.Producer.csproj" />
+  <Project Path="Pipeline.Worker/Pipeline.Worker.csproj" />
+</Solution>
