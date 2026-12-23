@@ -16,13 +16,14 @@ namespace FxLink.IntegrationTests.Transports;
 // while handling that retried delivery must not inherit them (it used to be routed to the retry
 // exchange of its own type, where nothing ever delivers it). Own throwaway vhost per test. Durable(true)
 // because RabbitMQ 4.x refuses the non-durable, non-exclusive queues FxLink declares by default.
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqRetryHeaderLeakTests
 {
     private static HttpClient CreateManagementClient()
     {
-        var client = new HttpClient { BaseAddress = new Uri("http://localhost:15672") };
+        var client = new HttpClient { BaseAddress = new Uri(RabbitMqBroker.ManagementUrl) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
-            Convert.ToBase64String(Encoding.UTF8.GetBytes("guest:guest")));
+            RabbitMqBroker.ManagementAuthorization);
         return client;
     }
 
@@ -37,7 +38,7 @@ public class RabbitMqRetryHeaderLeakTests
             opts.AddMessageDefinitionsFromAssemblies(typeof(RetryLeakTriggerConsumer).Assembly);
             opts.AddRabbitMq(c =>
             {
-                c.Host("localhost", vhost);
+                c.Host(RabbitMqBroker.Host, vhost, RabbitMqBroker.AmqpPort);
                 configure?.Invoke(c);
             });
         });
@@ -46,9 +47,7 @@ public class RabbitMqRetryHeaderLeakTests
 
     private static async Task RunAsync(Action<IRabbitMqConfigurator> configure, Func<Guid, Task> assert)
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672) ||
-            !await LocalBrokers.IsReachableAsync("localhost", 15672))
-            return; // RabbitMQ with the management plugin isn't reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         var vhost = $"fxlink-retryleak-{Guid.NewGuid():N}";
         var escaped = Uri.EscapeDataString(vhost);

@@ -17,6 +17,7 @@ namespace FxLink.IntegrationTests.Transports;
 // reading the source — see the lessons doc's note that this "can be right, but nothing shows it").
 // This test is that missing proof: cut the connection via BrokerProxy, let AutomaticRecoveryEnabled
 // reconnect, and confirm a request still gets answered afterward instead of hanging forever.
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqOutageTests
 {
     private const int ProxyPort = 25672; // distinct from RabbitMQ's own 5672/15672/25672-AMQP-cluster port usage on this box
@@ -67,13 +68,12 @@ public class RabbitMqOutageTests
     [Fact]
     public async Task A_request_succeeds_again_after_the_connection_is_cut_and_restored()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672))
-            return; // No local RabbitMQ container reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         // RabbitMqClient.AutomaticRecoveryEnabled uses NetworkRecoveryInterval = 10s — the proxy
         // needs to stay cut at least that long for a reconnect attempt to actually happen against
         // it, and the final request budget needs to comfortably clear one such interval.
-        await using var proxy = new BrokerProxy("localhost", 5672, ProxyPort);
+        await using var proxy = new BrokerProxy(RabbitMqBroker.Host, RabbitMqBroker.AmqpPort, ProxyPort);
         await proxy.StartAsync();
 
         await using var provider = BuildProvider(ProxyPort);

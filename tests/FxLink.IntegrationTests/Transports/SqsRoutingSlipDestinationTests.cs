@@ -15,6 +15,7 @@ namespace FxLink.IntegrationTests.Transports;
 
 // Against the isolated local LocalStack container (see tests/FxLink.IntegrationTests/README.md). A Uri-addressed routing slip step goes to an exchange of its own destination, so only the activity
 // registered under that Uri receives it.
+[Trait("Broker", "Sqs")]
 public class SqsRoutingSlipDestinationTests
 {
     public sealed class AlphaArgs
@@ -74,8 +75,7 @@ public class SqsRoutingSlipDestinationTests
     [Fact]
     public async Task Each_addressed_step_reaches_only_the_activity_registered_for_its_uri()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 4567))
-            return; // No isolated LocalStack container reachable — skipped, not failed.
+        await LocalBrokers.RequireAsync("localhost", 4567, "LocalStack (SNS and SQS)");
 
         await using var provider = BuildProvider();
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

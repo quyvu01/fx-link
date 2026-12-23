@@ -17,6 +17,7 @@ namespace FxLink.IntegrationTests.Transports;
 // message (lost). Same shape as RabbitMqRequeueOnFailureTests, against the isolated LocalStack
 // container (see SqsLifecycleTests). Test classes don't run in parallel (AssemblyInfo.cs), so no other
 // provider is polling the shared RequeueProbeConsumer queue meanwhile.
+[Trait("Broker", "Sqs")]
 public class SqsRequeueOnFailureTests
 {
     private const string LocalStackServiceUrl = "http://localhost:4567";
@@ -47,8 +48,7 @@ public class SqsRequeueOnFailureTests
 
     private static async Task RunAsync(Action<ISqsConfigurator> configure, Func<Guid, string, Task> assert)
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 4567))
-            return; // No isolated LocalStack container reachable — skipped, not failed.
+        await LocalBrokers.RequireAsync("localhost", 4567, "LocalStack (SNS and SQS)");
 
         await using var provider = BuildProvider(configure);
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

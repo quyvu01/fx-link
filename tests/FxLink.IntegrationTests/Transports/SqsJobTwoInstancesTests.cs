@@ -8,6 +8,7 @@ using Xunit;
 
 namespace FxLink.IntegrationTests.Transports;
 
+[Trait("Broker", "Sqs")]
 public class SqsJobTwoInstancesTests
 {
     private static async Task<string> FindLocalStackAsync()
@@ -20,8 +21,8 @@ public class SqsJobTwoInstancesTests
 
     private static async Task RunAsync(Func<IPublisher, TwoInstanceJobs.Recorder, Task> body)
     {
-        if (await FindLocalStackAsync() is not { } serviceUrl)
-            return; // No LocalStack reachable — skipped, not failed.
+        var serviceUrl = await FindLocalStackAsync() ??
+                         throw new InvalidOperationException("LocalStack (SNS and SQS) is not reachable on 4566 or 4567.");
 
         using var sqs = new AmazonSQSClient("test", "test", new AmazonSQSConfig { ServiceURL = serviceUrl });
         // Start from an empty account area: messages left by an earlier run would be consumed again.

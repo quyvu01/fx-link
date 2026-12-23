@@ -22,6 +22,7 @@ namespace FxLink.IntegrationTests.Transports;
 // set for one message type grew by one duplicate entry per restart, and the old poll loops from a
 // run that exited via exception were never cancelled either. SQS doesn't implement IRequester<> yet
 // (see AddSqs's own comment), so this uses plain pub/sub instead of request/response.
+[Trait("Broker", "Sqs")]
 public class SqsLifecycleTests
 {
     private const string LocalStackServiceUrl = "http://localhost:4567";
@@ -51,8 +52,7 @@ public class SqsLifecycleTests
     [Fact]
     public async Task A_server_can_be_stopped_and_started_again_without_duplicating_queue_subscriptions()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 4567))
-            return; // No isolated LocalStack container reachable — skipped, not failed.
+        await LocalBrokers.RequireAsync("localhost", 4567, "LocalStack (SNS and SQS)");
 
         await using var provider = BuildProvider();
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

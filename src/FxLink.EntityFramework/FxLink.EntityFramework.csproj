@@ -49,6 +49,7 @@
 
     <ItemGroup>
         <InternalsVisibleTo Include="FxLink.EntityFramework.Tests"/>
+        <InternalsVisibleTo Include="FxLink.IntegrationTests"/>
     </ItemGroup>
 
 </Project>

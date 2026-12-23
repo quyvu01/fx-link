@@ -16,6 +16,7 @@ namespace FxLink.IntegrationTests.Transports;
 // confirmed args.Body.Span is decoded to a string synchronously inside the awaited handler (so the
 // memory is still valid) — this is the concurrency test the doc says to write to prove it, not a
 // fix: many concurrent requests with distinct payloads, each must get back its own answer.
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqConcurrencyTests
 {
     private static ServiceProvider BuildProvider()
@@ -27,7 +28,7 @@ public class RabbitMqConcurrencyTests
             opts.AddConsumersFromAssemblies(typeof(EchoConsumer).Assembly);
             opts.AddConsumerDefinitionsFromAssemblies(typeof(EchoConsumer).Assembly);
             opts.AddMessageDefinitionsFromAssemblies(typeof(EchoConsumer).Assembly);
-            opts.AddRabbitMq(c => c.Host("localhost", "/"));
+            opts.AddRabbitMq(c => c.Host(RabbitMqBroker.Host, "/", RabbitMqBroker.AmqpPort));
         });
         return services.BuildServiceProvider();
     }
@@ -35,8 +36,7 @@ public class RabbitMqConcurrencyTests
     [Fact]
     public async Task Many_concurrent_requests_each_get_their_own_answer_back()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672))
-            return; // No local RabbitMQ container reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         await using var provider = BuildProvider();
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

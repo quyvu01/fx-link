@@ -14,6 +14,7 @@ namespace FxLink.IntegrationTests.Transports;
 
 // A Uri-addressed routing slip step goes to an exchange of its own destination, so only the activity
 // registered under that Uri receives it.
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqRoutingSlipDestinationTests
 {
     public sealed class AlphaArgs
@@ -54,7 +55,7 @@ public class RabbitMqRoutingSlipDestinationTests
         services.AddLogging();
         services.AddFxLink(opts =>
         {
-            opts.AddRabbitMq(c => c.Host("localhost", "/"));
+            opts.AddRabbitMq(c => c.Host(RabbitMqBroker.Host, "/", RabbitMqBroker.AmqpPort));
             opts.AddRoutingSlip(cfg => cfg
                 .AddActivity<AlphaActivity>(new Uri("queue:it-destination-alpha"))
                 .AddActivity<BetaActivity>(new Uri("queue:it-destination-beta")));
@@ -65,8 +66,7 @@ public class RabbitMqRoutingSlipDestinationTests
     [Fact]
     public async Task Each_addressed_step_reaches_only_the_activity_registered_for_its_uri()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672))
-            return; // No local RabbitMQ container reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         await using var provider = BuildProvider();
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

@@ -1,44 +1,46 @@
 # FxLink.IntegrationTests
 
-Local-only suite that exercises real brokers instead of mocks (see
-`docs/lessons-from-fxmap.md` section 4 for why: a mocked channel/connection can't reproduce what an
-actual outage, restart, or long-poll does). **Not wired into CI** — see
-`.github/workflows/build-publish.yml`'s `test` job, which runs the other test projects only. Every
-test here checks broker reachability first and returns early (reported as a pass, not a failure)
-when a broker isn't up, so running the whole solution's tests without any containers running is
-safe — it just skips this project's coverage silently.
+Tests that run against real brokers and a real database instead of mocks (see
+`docs/lessons-from-fxmap.md` section 4 for why: a mocked channel or connection cannot reproduce what an actual
+outage, restart or long-poll does). They run in CI on every target framework (the `integration` job in
+`.github/workflows/build-publish.yml`) and a failing one blocks publishing.
 
-## Brokers this suite expects
+## What the tests start
 
-| Transport | Host:port | Container (this dev machine) |
+| Needs | How | Notes |
 |---|---|---|
-| RabbitMQ | `localhost:5672` (mgmt UI: 15672, guest/guest) | `local_rabbitmq` |
-| NATS (JetStream) | `localhost:4222` | `vigorous_cartwright` (must run with `-js`) |
-| SQS/SNS | `localhost:4567` | `fxlink_localstack_test` — **not** the shared `fxmap_localstack_test` on 4566, which belongs to a different project and has SNS disabled |
-| Azure Service Bus | — | no working local emulator yet (see `docs/azure-service-bus-transport-design.md`); not covered here |
+| RabbitMQ | The tests start it (Testcontainers, image `masstransit/rabbitmq`, with the delayed-message plugin) | One container for the whole run, random ports, removed at exit. `Support/RabbitMqBroker.cs` |
+| PostgreSQL | The tests start it (Testcontainers, `postgres:16-alpine`) | One container, and a new database per test. `Support/PostgresDatabase.cs` |
+| NATS JetStream | Must already run on `localhost:4222` (`-js`) | Not in CI yet |
+| SQS/SNS | A LocalStack must already run on `localhost:4567` | Not in CI yet. Command below |
+| Azure Service Bus | No test here, there is no working local emulator | |
 
-Recreate the LocalStack container if it's missing (SNS needs `SQS_ENDPOINT_STRATEGY=path` and
-`LOCALSTACK_HOST` set to the real external port, or returned queue URLs point at the wrong
-host/port and nothing a test publishes will ever be received):
+All you need for RabbitMQ and PostgreSQL is a running Docker. To use servers that already exist (a CI service
+container, a shared database) set `FXLINK_RABBITMQ_HOST` (with `FXLINK_RABBITMQ_AMQP_PORT` and
+`FXLINK_RABBITMQ_MANAGEMENT_PORT`) or `FXLINK_POSTGRES_CONNECTION`; nothing is started then.
+
+**A missing broker fails the test.** It used to return early and count as a pass, which made an empty run look green.
+
+Tests carry a `Broker` trait (`RabbitMq`, `Nats`, `Sqs`) or a `Database` trait (`Postgres`), so a run can be narrowed:
 
 ```bash
-podman run -d --name fxlink_localstack_test -p 4567:4566 \
+dotnet test tests/FxLink.IntegrationTests -f net11.0 --filter "Broker=RabbitMq"
+dotnet test tests/FxLink.IntegrationTests -f net11.0 --filter "Database=Postgres"
+dotnet test tests/FxLink.IntegrationTests -f net11.0 --filter "Broker!=Nats&Broker!=Sqs"   # what CI runs
+```
+
+Recreate the LocalStack container for the SQS tests if it is missing (SNS needs `SQS_ENDPOINT_STRATEGY=path` and
+`LOCALSTACK_HOST` set to the real external port, or returned queue URLs point at the wrong host and port and nothing a
+test publishes will ever be received):
+
+```bash
+docker run -d --name fxlink_localstack_test -p 4567:4566 \
   -e SERVICES=sns,sqs \
   -e DEFAULT_REGION=us-east-1 \
   -e LOCALSTACK_HOST=localhost:4567 \
   -e SQS_ENDPOINT_STRATEGY=path \
-  docker.io/localstack/localstack:3.0
+  localstack/localstack:3
 ```
-
-RabbitMQ and NATS are assumed to already be running as part of this machine's normal dev setup.
-
-## Why no CI service containers (yet)
-
-GitHub Actions can run these as job `services:` containers (standard Docker, no podman socket
-quirks there), which would make the RabbitMQ/NATS/SQS tests run on every push. That's a reasonable
-next step, deliberately not done in this change — scope was bug fixes plus a first integration
-suite, not a CI infrastructure project. Until then, this suite only runs when someone (or a hook)
-runs `dotnet test tests/FxLink.IntegrationTests/FxLink.IntegrationTests.csproj` locally.
 
 ## What's here
 

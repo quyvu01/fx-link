@@ -16,15 +16,16 @@ namespace FxLink.IntegrationTests.Transports;
 // IRabbitMqConfigurator.PublisherConfirms: publish channels are opened in confirm mode by default, so a
 // publish only returns once the broker has acked it. Each test runs in its own throwaway vhost (see
 // RabbitMqRequeueOnFailureTests) so the management API's channel list only shows this test's channels.
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqPublisherConfirmsTests
 {
     private const int PoolSize = 2;
 
     private static HttpClient CreateManagementClient()
     {
-        var client = new HttpClient { BaseAddress = new Uri("http://localhost:15672") };
+        var client = new HttpClient { BaseAddress = new Uri(RabbitMqBroker.ManagementUrl) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
-            Convert.ToBase64String(Encoding.UTF8.GetBytes("guest:guest")));
+            RabbitMqBroker.ManagementAuthorization);
         return client;
     }
 
@@ -39,7 +40,7 @@ public class RabbitMqPublisherConfirmsTests
             opts.AddMessageDefinitionsFromAssemblies(typeof(CollectorConsumer).Assembly);
             opts.AddRabbitMq(c =>
             {
-                c.Host("localhost", vhost);
+                c.Host(RabbitMqBroker.Host, vhost, RabbitMqBroker.AmqpPort);
                 c.PublishChannelPoolSize(PoolSize);
                 configure?.Invoke(c);
             });
@@ -50,9 +51,7 @@ public class RabbitMqPublisherConfirmsTests
     private static async Task RunAsync(Action<IRabbitMqConfigurator> configure,
         Func<HttpClient, string, IPublisher, Task> body)
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672) ||
-            !await LocalBrokers.IsReachableAsync("localhost", 15672))
-            return; // RabbitMQ with the management plugin isn't reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         var vhost = $"fxlink-confirms-{Guid.NewGuid():N}";
         var escaped = Uri.EscapeDataString(vhost);

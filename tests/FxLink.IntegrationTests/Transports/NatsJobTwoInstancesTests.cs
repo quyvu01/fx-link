@@ -9,12 +9,12 @@ using Xunit;
 namespace FxLink.IntegrationTests.Transports;
 
 // Every test uses its own stream and subject prefix, removed afterwards.
+[Trait("Broker", "Nats")]
 public class NatsJobTwoInstancesTests
 {
     private static async Task RunAsync(Func<FxLink.Abstractions.IPublisher, TwoInstanceJobs.Recorder, Task> body)
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 4222))
-            return; // No local NATS reachable — skipped, not failed.
+        await LocalBrokers.RequireAsync("localhost", 4222, "NATS JetStream");
 
         var name = $"fxlinktwo{Guid.NewGuid():N}";
         await using var connection = new NatsConnection(new NatsOpts { Url = "nats://localhost:4222" });

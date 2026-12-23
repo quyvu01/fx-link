@@ -13,6 +13,7 @@ namespace FxLink.IntegrationTests.Transports;
 // Same shape as RabbitMqLifecycleTests — see its header comment. A unique subject prefix/stream
 // per run avoids colliding with any other consumer definitions a previous run of this same test
 // left on the shared broker (JetStream streams aren't torn down by this test).
+[Trait("Broker", "Nats")]
 public class NatsLifecycleTests
 {
     private static ServiceProvider BuildProvider(string streamName)
@@ -71,8 +72,7 @@ public class NatsLifecycleTests
     [Fact]
     public async Task A_server_can_be_stopped_and_started_again_several_times()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 4222))
-            return; // No local NATS container reachable — skipped, not failed.
+        await LocalBrokers.RequireAsync("localhost", 4222, "NATS JetStream");
 
         var streamName = $"FXLINK_IT_{Guid.NewGuid():N}".ToUpperInvariant()[..20];
         await using var provider = BuildProvider(streamName);

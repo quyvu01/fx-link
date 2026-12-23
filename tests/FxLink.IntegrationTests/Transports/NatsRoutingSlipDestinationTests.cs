@@ -14,6 +14,7 @@ namespace FxLink.IntegrationTests.Transports;
 
 // Against the real local NATS (JetStream) container, with a stream of its own per run. A Uri-addressed routing slip step goes to an exchange of its own destination, so only the activity
 // registered under that Uri receives it.
+[Trait("Broker", "Nats")]
 public class NatsRoutingSlipDestinationTests
 {
     public sealed class AlphaArgs
@@ -70,8 +71,7 @@ public class NatsRoutingSlipDestinationTests
     [Fact]
     public async Task Each_addressed_step_reaches_only_the_activity_registered_for_its_uri()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 4222))
-            return; // No local NATS container reachable — skipped, not failed.
+        await LocalBrokers.RequireAsync("localhost", 4222, "NATS JetStream");
 
         await using var provider = BuildProvider($"FxLinkDest{Guid.NewGuid():N}");
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

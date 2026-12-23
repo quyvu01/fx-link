@@ -11,6 +11,7 @@ namespace FxLink.IntegrationTests.Transports;
 
 // RabbitMQ stores the message type in a property limited to 255 bytes; a closed generic over a long type
 // has an assembly-qualified name well past that.
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqLongTypeNameTests
 {
     public sealed record AVeryLongMessageTypeNameThatKeepsGoingAndGoingToMakeTheAssemblyQualifiedNameOfAnyGenericOverItTooLongForAShortString(
@@ -48,15 +49,14 @@ public class RabbitMqLongTypeNameTests
     [Fact]
     public async Task A_message_with_a_very_long_type_name_is_published_and_consumed()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672))
-            return; // No local RabbitMQ container reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddFxLink(o =>
         {
             o.AddConsumer<WrapperConsumer>();
-            o.AddRabbitMq(c => c.Host("localhost", "/"));
+            o.AddRabbitMq(c => c.Host(RabbitMqBroker.Host, "/", RabbitMqBroker.AmqpPort));
         });
         await using var provider = services.BuildServiceProvider();
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();
@@ -83,15 +83,14 @@ public class RabbitMqLongTypeNameTests
     [Fact]
     public async Task A_reply_with_a_very_long_type_name_finds_its_way_back_to_the_requester()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672))
-            return; // No local RabbitMQ container reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddFxLink(o =>
         {
             o.AddConsumer<AskConsumer>();
-            o.AddRabbitMq(c => c.Host("localhost", "/"));
+            o.AddRabbitMq(c => c.Host(RabbitMqBroker.Host, "/", RabbitMqBroker.AmqpPort));
         });
         await using var provider = services.BuildServiceProvider();
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

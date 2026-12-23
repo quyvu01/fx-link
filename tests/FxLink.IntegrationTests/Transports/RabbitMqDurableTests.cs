@@ -16,15 +16,16 @@ namespace FxLink.IntegrationTests.Transports;
 // IRabbitMqConfigurator.Durable(bool): every test runs in its own throwaway vhost (created and
 // deleted through the management API), because RabbitMQ refuses to re-declare an existing queue or
 // exchange with a different durability.
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqDurableTests
 {
-    private const string ManagementUrl = "http://localhost:15672";
+    private static string ManagementUrl => RabbitMqBroker.ManagementUrl;
 
     private static HttpClient CreateManagementClient()
     {
         var client = new HttpClient { BaseAddress = new Uri(ManagementUrl) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
-            Convert.ToBase64String(Encoding.UTF8.GetBytes("guest:guest")));
+            RabbitMqBroker.ManagementAuthorization);
         return client;
     }
 
@@ -49,7 +50,7 @@ public class RabbitMqDurableTests
 
             opts.AddRabbitMq(c =>
             {
-                c.Host("localhost", vhost);
+                c.Host(RabbitMqBroker.Host, vhost, RabbitMqBroker.AmqpPort);
                 if (durable is { } value) c.Durable(value);
             });
         });
@@ -73,9 +74,7 @@ public class RabbitMqDurableTests
 
     private static async Task RunAsync(bool? durable, bool expectedDurable)
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672) ||
-            !await LocalBrokers.IsReachableAsync("localhost", 15672))
-            return; // RabbitMQ with the management plugin isn't reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         var vhost = $"fxlink-durable-{Guid.NewGuid():N}";
         var escaped = Uri.EscapeDataString(vhost);

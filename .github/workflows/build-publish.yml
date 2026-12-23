@@ -53,17 +53,44 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore
       - name: Test
-        # Every unit/naming test project in the solution, including the per-transport ones — a
-        # transport test failing here must block calc-version/publish below, not just get reported
-        # after the fact (see docs/lessons-from-fxmap.md item 9). FxLink.IntegrationTests is
-        # deliberately NOT included: it exercises real local brokers (RabbitMQ/NATS/SQS containers)
-        # that don't exist on this runner yet, and is a local-only suite for now — see
-        # tests/FxLink.IntegrationTests/README.md.
+        # Every unit/naming test project in the solution, including the per-transport ones: a failing test must
+        # block calc-version/publish below, not just get reported after the fact. FxLink.IntegrationTests needs
+        # Docker and runs in its own job (integration) on every target framework.
         run: |
           dotnet test tests/FxLink.Tests/FxLink.Tests.csproj --no-restore -c Release
           dotnet test tests/FxLink.Nats.Tests/FxLink.Nats.Tests.csproj --no-restore -c Release
           dotnet test tests/FxLink.Azure.ServiceBus.Tests/FxLink.Azure.ServiceBus.Tests.csproj --no-restore -c Release
           dotnet test tests/FxLink.EntityFramework.Tests/FxLink.EntityFramework.Tests.csproj --no-restore -c Release
+
+  integration:
+    name: 'integration tests (${{ matrix.framework }})'
+    runs-on: ubuntu-latest
+    needs:
+      - build
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [net8.0, net9.0, net10.0, net11.0]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+            11.0.x
+      - name: Restore dependencies
+        run: dotnet restore tests/FxLink.IntegrationTests/FxLink.IntegrationTests.csproj
+      # The tests start RabbitMQ and PostgreSQL themselves (Testcontainers), so the runner only needs Docker. A broker
+      # that cannot be started fails the run; nothing is skipped. NATS and SQS keep their own tests, which are not run
+      # here until those transports get the same treatment.
+      - name: Test
+        run: >
+          dotnet test tests/FxLink.IntegrationTests/FxLink.IntegrationTests.csproj
+          --no-restore -c Release -f ${{ matrix.framework }}
+          --filter "Broker!=Nats&Broker!=Sqs"
 
   calc-version:
     name: Calculate Version
@@ -71,6 +98,7 @@ jobs:
     needs:
       - build
       - test
+      - integration
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:

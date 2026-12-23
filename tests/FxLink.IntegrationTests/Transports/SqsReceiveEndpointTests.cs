@@ -15,6 +15,7 @@ namespace FxLink.IntegrationTests.Transports;
 
 // ReceiveEndpoint names the queue of a consumer. SQS cannot delete an idle queue, so AutoDeleteOnIdle deletes the queue
 // of this instance when it stops.
+[Trait("Broker", "Sqs")]
 public class SqsReceiveEndpointTests
 {
     public sealed record SqsEndpointPing(string Text);
@@ -46,8 +47,7 @@ public class SqsReceiveEndpointTests
     [Fact]
     public async Task The_queue_of_an_AutoDeleteOnIdle_endpoint_is_deleted_when_the_instance_stops()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 4567))
-            return; // No local LocalStack container reachable — skipped, not failed.
+        await LocalBrokers.RequireAsync("localhost", 4567, "LocalStack (SNS and SQS)");
 
         var services = new ServiceCollection();
         services.AddLogging();

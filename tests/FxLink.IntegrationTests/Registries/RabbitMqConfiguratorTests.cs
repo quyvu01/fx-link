@@ -8,6 +8,7 @@ namespace FxLink.IntegrationTests.Registries;
 // No broker needed: these only check how IRabbitMqConfigurator's TLS/connection options resolve into
 // IRabbitMqConfiguration. Lives here rather than in a separate unit-test project because this is
 // already the only test project referencing FxLink.RabbitMq.
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqConfiguratorTests
 {
     private static IRabbitMqConfiguration Build(Action<RabbitMqConfigurator> configure)

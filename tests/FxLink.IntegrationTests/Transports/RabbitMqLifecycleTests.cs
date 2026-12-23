@@ -18,6 +18,7 @@ namespace FxLink.IntegrationTests.Transports;
 // bug this round — this is RabbitMqClient's counterpart. RabbitMqClient wasn't found to have that
 // bug (see the SqsClient fix in this change), so this test is here to pin the behavior down, not
 // to reproduce a known failure.
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqLifecycleTests
 {
     private static ServiceProvider BuildProvider()
@@ -29,7 +30,7 @@ public class RabbitMqLifecycleTests
             opts.AddConsumersFromAssemblies(typeof(EchoConsumer).Assembly);
             opts.AddConsumerDefinitionsFromAssemblies(typeof(EchoConsumer).Assembly);
             opts.AddMessageDefinitionsFromAssemblies(typeof(EchoConsumer).Assembly);
-            opts.AddRabbitMq(c => c.Host("localhost", "/"));
+            opts.AddRabbitMq(c => c.Host(RabbitMqBroker.Host, "/", RabbitMqBroker.AmqpPort));
         });
         return services.BuildServiceProvider();
     }
@@ -71,8 +72,7 @@ public class RabbitMqLifecycleTests
     [Fact]
     public async Task A_server_can_be_stopped_and_started_again_several_times()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672))
-            return; // No local RabbitMQ container reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         await using var provider = BuildProvider();
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

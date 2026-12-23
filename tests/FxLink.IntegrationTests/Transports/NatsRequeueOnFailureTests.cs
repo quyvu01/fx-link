@@ -15,6 +15,7 @@ namespace FxLink.IntegrationTests.Transports;
 // INatsConfigurator.RequeueOnFailure: an exception escaping the consumer pipeline used to ack the
 // message (lost). Same shape as RabbitMqRequeueOnFailureTests; a unique stream per test isolates it
 // the way a throwaway vhost does there (see NatsLifecycleTests).
+[Trait("Broker", "Nats")]
 public class NatsRequeueOnFailureTests
 {
     private const string NatsUrl = "nats://localhost:4222";
@@ -43,8 +44,7 @@ public class NatsRequeueOnFailureTests
     private static async Task RunAsync(Action<INatsConfigurator> configure,
         Func<Guid, Func<Task<long>>, Task> assert)
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 4222))
-            return; // No local NATS container reachable — skipped, not failed.
+        await LocalBrokers.RequireAsync("localhost", 4222, "NATS JetStream");
 
         var streamName = $"FXLINK_RQ_{Guid.NewGuid():N}".ToUpperInvariant()[..20];
         await using var nats = new NatsConnection(new NatsOpts { Url = NatsUrl });

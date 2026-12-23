@@ -9,18 +9,17 @@ using Xunit;
 
 namespace FxLink.IntegrationTests.Transports;
 
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqJobTwoInstancesTests
 {
     private static async Task RunAsync(Func<IPublisher, TwoInstanceJobs.Recorder, Task> body)
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672) ||
-            !await LocalBrokers.IsReachableAsync("localhost", 15672))
-            return; // RabbitMQ with the management plugin isn't reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         var vhost = $"fxlink-twoinstances-{Guid.NewGuid():N}";
-        using var http = new HttpClient { BaseAddress = new Uri("http://localhost:15672") };
+        using var http = new HttpClient { BaseAddress = new Uri(RabbitMqBroker.ManagementUrl) };
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
-            Convert.ToBase64String(Encoding.UTF8.GetBytes("guest:guest")));
+            RabbitMqBroker.ManagementAuthorization);
         (await http.PutAsync($"/api/vhosts/{vhost}", new StringContent("{}", Encoding.UTF8, "application/json")))
             .EnsureSuccessStatusCode();
         (await http.PutAsync($"/api/permissions/{vhost}/guest",
@@ -34,7 +33,7 @@ public class RabbitMqJobTwoInstancesTests
             {
                 o.AddRabbitMq(c =>
                 {
-                    c.Host("localhost", vhost);
+                    c.Host(RabbitMqBroker.Host, vhost, RabbitMqBroker.AmqpPort);
                     c.ConcurrentMessageLimit(1); // the in-memory repository takes no locks
                 });
                 o.UseRabbitMqDelayScheduler();

@@ -8,6 +8,7 @@ using Xunit;
 
 namespace FxLink.IntegrationTests.Transports;
 
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqPublishWithoutConsumerTests
 {
     public sealed record NobodyConsumesThis(string Value);
@@ -17,14 +18,13 @@ public class RabbitMqPublishWithoutConsumerTests
     [InlineData(false)]
     public async Task Publishing_a_message_nobody_consumes_does_not_fail(bool confirms)
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672))
-            return; // No local RabbitMQ container reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddFxLink(o => o.AddRabbitMq(c =>
         {
-            c.Host("localhost", "/");
+            c.Host(RabbitMqBroker.Host, "/", RabbitMqBroker.AmqpPort);
             c.PublisherConfirms(confirms);
         }));
         await using var provider = services.BuildServiceProvider();

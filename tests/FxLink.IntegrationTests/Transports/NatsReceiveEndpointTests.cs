@@ -14,6 +14,7 @@ using Xunit;
 namespace FxLink.IntegrationTests.Transports;
 
 // ReceiveEndpoint names the durable consumer of a consumer; AutoDeleteOnIdle is the inactive threshold of it.
+[Trait("Broker", "Nats")]
 public class NatsReceiveEndpointTests
 {
     public sealed record NatsEndpointPing(string Text);
@@ -45,8 +46,7 @@ public class NatsReceiveEndpointTests
     [Fact]
     public async Task The_endpoint_names_the_durable_and_the_idle_time_is_its_inactive_threshold()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 4222))
-            return; // No local NATS container reachable — skipped, not failed.
+        await LocalBrokers.RequireAsync("localhost", 4222, "NATS JetStream");
 
         var stream = $"FxLinkEndpoint{Guid.NewGuid():N}";
         var services = new ServiceCollection();

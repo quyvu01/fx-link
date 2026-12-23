@@ -16,13 +16,14 @@ namespace FxLink.IntegrationTests.Transports;
 // acked (message lost). Each test runs in its own throwaway vhost so other test classes — which
 // register RequeueProbeConsumer too via assembly scanning, but without FailFirstDeliveryBehavior —
 // can't consume these probes from the shared queue.
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqRequeueOnFailureTests
 {
     private static HttpClient CreateManagementClient()
     {
-        var client = new HttpClient { BaseAddress = new Uri("http://localhost:15672") };
+        var client = new HttpClient { BaseAddress = new Uri(RabbitMqBroker.ManagementUrl) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
-            Convert.ToBase64String(Encoding.UTF8.GetBytes("guest:guest")));
+            RabbitMqBroker.ManagementAuthorization);
         return client;
     }
 
@@ -38,7 +39,7 @@ public class RabbitMqRequeueOnFailureTests
             opts.AddConsumerPipelineBehaviors(c => c.Of<FailFirstDeliveryBehavior>());
             opts.AddRabbitMq(c =>
             {
-                c.Host("localhost", vhost);
+                c.Host(RabbitMqBroker.Host, vhost, RabbitMqBroker.AmqpPort);
                 configure?.Invoke(c);
             });
         });
@@ -47,9 +48,7 @@ public class RabbitMqRequeueOnFailureTests
 
     private static async Task RunAsync(Action<IRabbitMqConfigurator> configure, Func<Guid, Task> assert)
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672) ||
-            !await LocalBrokers.IsReachableAsync("localhost", 15672))
-            return; // RabbitMQ with the management plugin isn't reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         var vhost = $"fxlink-requeue-{Guid.NewGuid():N}";
         var escaped = Uri.EscapeDataString(vhost);

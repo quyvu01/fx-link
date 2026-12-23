@@ -2,12 +2,9 @@ using System.Net.Sockets;
 
 namespace FxLink.IntegrationTests.Support;
 
-// These tests exercise real local brokers rather than mocks/in-memory fakes (see
-// docs/lessons-from-fxmap.md section 4) — RabbitMQ/NATS/LocalStack containers that run on this dev
-// machine (see the project README) but don't exist on a bare CI runner yet. Every test checks
-// reachability first and skips (rather than fails or hangs) when a broker isn't there, the same
-// honesty-over-fake-coverage approach already used for the Azure Service Bus transport elsewhere
-// in this repo.
+// Reachability of a broker that is started outside the tests (NATS and LocalStack for now; RabbitMQ and PostgreSQL are
+// started by the tests themselves, see RabbitMqBroker and PostgresDatabase). A broker that is not there fails the
+// test, because a test that returns early without testing anything is reported as a pass.
 public static class LocalBrokers
 {
     public static async Task<bool> IsReachableAsync(string host, int port, TimeSpan? timeout = null)
@@ -23,5 +20,12 @@ public static class LocalBrokers
         {
             return false;
         }
+    }
+
+    public static async Task RequireAsync(string host, int port, string name)
+    {
+        if (!await IsReachableAsync(host, port))
+            throw new InvalidOperationException(
+                $"{name} is not reachable at {host}:{port}. These tests need it running; they do not skip.");
     }
 }

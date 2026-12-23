@@ -16,6 +16,7 @@ namespace FxLink.IntegrationTests.Transports;
 
 // Routing slip events are published like any message: every consumer of RoutingSlipEvent has a queue of its own
 // and receives every event.
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqRoutingSlipEventDestinationTests
 {
     public sealed class EventStep
@@ -57,7 +58,7 @@ public class RabbitMqRoutingSlipEventDestinationTests
         services.AddLogging();
         services.AddFxLink(opts =>
         {
-            opts.AddRabbitMq(c => c.Host("localhost", "/"));
+            opts.AddRabbitMq(c => c.Host(RabbitMqBroker.Host, "/", RabbitMqBroker.AmqpPort));
             opts.AddConsumer<EventsOfAlphaConsumer>();
             opts.AddConsumer<EventsOfBetaConsumer>();
             opts.AddRoutingSlip(cfg => cfg.AddActivity<EventStepActivity>());
@@ -68,8 +69,7 @@ public class RabbitMqRoutingSlipEventDestinationTests
     [Fact]
     public async Task Every_consumer_of_the_events_receives_the_events_of_every_subscribed_slip()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672))
-            return; // No local RabbitMQ container reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         await using var provider = BuildProvider();
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

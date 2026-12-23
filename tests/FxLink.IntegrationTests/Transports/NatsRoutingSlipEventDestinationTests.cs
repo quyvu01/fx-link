@@ -16,6 +16,7 @@ namespace FxLink.IntegrationTests.Transports;
 
 // Routing slip events are published like any message: every consumer of RoutingSlipEvent has a queue of its own
 // and receives every event.
+[Trait("Broker", "Nats")]
 public class NatsRoutingSlipEventDestinationTests
 {
     public sealed class EventStep
@@ -73,8 +74,7 @@ public class NatsRoutingSlipEventDestinationTests
     [Fact]
     public async Task Every_consumer_of_the_events_receives_the_events_of_every_subscribed_slip()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 4222))
-            return; // No local NATS container reachable — skipped, not failed.
+        await LocalBrokers.RequireAsync("localhost", 4222, "NATS JetStream");
 
         await using var provider = BuildProvider($"FxLinkEvt{Guid.NewGuid():N}");
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

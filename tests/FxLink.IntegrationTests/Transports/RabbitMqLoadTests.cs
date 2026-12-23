@@ -13,6 +13,7 @@ namespace FxLink.IntegrationTests.Transports;
 // concurrently and assert every one of them is consumed, with no duplicates, within a time bound.
 // No FxMap-doc precedent for this one — it's the user's own ask ("integration AND load tests"),
 // kept proportionate to this project's scope rather than building out a full perf-testing rig.
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqLoadTests
 {
     private static ServiceProvider BuildProvider()
@@ -24,7 +25,7 @@ public class RabbitMqLoadTests
             opts.AddConsumersFromAssemblies(typeof(LoadTestCollector).Assembly);
             opts.AddConsumerDefinitionsFromAssemblies(typeof(LoadTestCollector).Assembly);
             opts.AddMessageDefinitionsFromAssemblies(typeof(LoadTestCollector).Assembly);
-            opts.AddRabbitMq(c => c.Host("localhost", "/"));
+            opts.AddRabbitMq(c => c.Host(RabbitMqBroker.Host, "/", RabbitMqBroker.AmqpPort));
         });
         return services.BuildServiceProvider();
     }
@@ -32,8 +33,7 @@ public class RabbitMqLoadTests
     [Fact]
     public async Task Several_thousand_concurrent_publishes_are_all_consumed_exactly_once_within_a_time_bound()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672))
-            return; // No local RabbitMQ container reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         await using var provider = BuildProvider();
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

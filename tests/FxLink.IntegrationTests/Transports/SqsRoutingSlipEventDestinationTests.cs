@@ -17,6 +17,7 @@ namespace FxLink.IntegrationTests.Transports;
 
 // Routing slip events are published like any message: every consumer of RoutingSlipEvent has a queue of its own
 // and receives every event.
+[Trait("Broker", "Sqs")]
 public class SqsRoutingSlipEventDestinationTests
 {
     public sealed class EventStep
@@ -77,8 +78,7 @@ public class SqsRoutingSlipEventDestinationTests
     [Fact]
     public async Task Every_consumer_of_the_events_receives_the_events_of_every_subscribed_slip()
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 4567))
-            return; // No local LocalStack container reachable — skipped, not failed.
+        await LocalBrokers.RequireAsync("localhost", 4567, "LocalStack (SNS and SQS)");
 
         await using var provider = BuildProvider();
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

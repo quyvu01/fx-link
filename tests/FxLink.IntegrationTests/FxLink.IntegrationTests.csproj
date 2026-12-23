@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFrameworks>net11.0;net10.0;net9.0;net8.0</TargetFrameworks>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>disable</Nullable>
         <IsPackable>false</IsPackable>
@@ -16,10 +16,24 @@
             <PrivateAssets>all</PrivateAssets>
         </PackageReference>
         <PackageReference Include="Shouldly" Version="4.2.1"/>
-        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.0"/>
-        <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="8.0.0"/>
-        <!-- Logging.Console 8.0.0 pulls System.Text.Json 8.0.0 (GHSA-hh2w-p6rv-4g7w); pinned to a patched version. -->
-        <PackageReference Include="System.Text.Json" Version="8.0.6"/>
+        <!-- The brokers and the database the tests need are started in containers, so the suite runs the same on a
+             developer machine and on CI. -->
+        <PackageReference Include="Testcontainers.RabbitMq" Version="4.17.0"/>
+        <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0"/>
+        <!-- The Npgsql provider has to match the EF Core major the library is compiled against for each TFM. -->
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" Condition="'$(TargetFramework)' == 'net8.0'"/>
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" Condition="'$(TargetFramework)' == 'net9.0'"/>
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" Condition="'$(TargetFramework)' == 'net10.0'"/>
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'"/>
+        <!-- Match the Microsoft.Extensions major of each target framework, as the EF Core packages do. -->
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" Condition="'$(TargetFramework)' == 'net8.0'"/>
+        <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="8.0.1" Condition="'$(TargetFramework)' == 'net8.0'"/>
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.1" Condition="'$(TargetFramework)' == 'net9.0'"/>
+        <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="9.0.0" Condition="'$(TargetFramework)' == 'net9.0'"/>
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" Condition="'$(TargetFramework)' == 'net10.0'"/>
+        <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.0" Condition="'$(TargetFramework)' == 'net10.0'"/>
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'"/>
+        <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'"/>
     </ItemGroup>
 
     <ItemGroup>
@@ -28,6 +42,7 @@
         <ProjectReference Include="..\..\src\FxLink.Nats\FxLink.Nats.csproj"/>
         <ProjectReference Include="..\..\src\FxLink.Aws.Sqs\FxLink.Aws.Sqs.csproj"/>
         <ProjectReference Include="..\..\src\FxLink.Azure.ServiceBus\FxLink.Azure.ServiceBus.csproj"/>
+        <ProjectReference Include="..\..\src\FxLink.EntityFramework\FxLink.EntityFramework.csproj"/>
     </ItemGroup>
 
 </Project>

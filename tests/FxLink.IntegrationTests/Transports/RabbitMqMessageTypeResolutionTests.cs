@@ -16,13 +16,14 @@ namespace FxLink.IntegrationTests.Transports;
 // A delivery that doesn't come through its message type's exchange (here: sent straight to the queue
 // via the default exchange) is resolved from its Type property — only against the message types this
 // process consumes, never via Type.GetType. Own throwaway vhost per test, like RabbitMqRequeueOnFailureTests.
+[Trait("Broker", "RabbitMq")]
 public class RabbitMqMessageTypeResolutionTests
 {
     private static HttpClient CreateManagementClient()
     {
-        var client = new HttpClient { BaseAddress = new Uri("http://localhost:15672") };
+        var client = new HttpClient { BaseAddress = new Uri(RabbitMqBroker.ManagementUrl) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic",
-            Convert.ToBase64String(Encoding.UTF8.GetBytes("guest:guest")));
+            RabbitMqBroker.ManagementAuthorization);
         return client;
     }
 
@@ -35,7 +36,7 @@ public class RabbitMqMessageTypeResolutionTests
             opts.AddConsumersFromAssemblies(typeof(RequeueProbeConsumer).Assembly);
             opts.AddConsumerDefinitionsFromAssemblies(typeof(RequeueProbeConsumer).Assembly);
             opts.AddMessageDefinitionsFromAssemblies(typeof(RequeueProbeConsumer).Assembly);
-            opts.AddRabbitMq(c => c.Host("localhost", vhost));
+            opts.AddRabbitMq(c => c.Host(RabbitMqBroker.Host, vhost, RabbitMqBroker.AmqpPort));
         });
         return services.BuildServiceProvider();
     }
@@ -48,9 +49,7 @@ public class RabbitMqMessageTypeResolutionTests
 
     private static async Task RunAsync(Func<Func<BasicProperties, Guid, Task>, Task> body)
     {
-        if (!await LocalBrokers.IsReachableAsync("localhost", 5672) ||
-            !await LocalBrokers.IsReachableAsync("localhost", 15672))
-            return; // RabbitMQ with the management plugin isn't reachable — skipped, not failed.
+        await RabbitMqBroker.EnsureAsync();
 
         var vhost = $"fxlink-typeres-{Guid.NewGuid():N}";
         var escaped = Uri.EscapeDataString(vhost);
@@ -85,7 +84,7 @@ public class RabbitMqMessageTypeResolutionTests
                     return queueName is not null;
                 }, TimeSpan.FromSeconds(20), pollMs: 200);
 
-                var factory = new ConnectionFactory { HostName = "localhost", VirtualHost = vhost };
+                var factory = new ConnectionFactory { HostName = RabbitMqBroker.Host, Port = RabbitMqBroker.AmqpPort, VirtualHost = vhost };
                 await using var connection = await factory.CreateConnectionAsync();
                 await using var channel = await connection.CreateChannelAsync();
 
