@@ -8,6 +8,9 @@ using OutboxInbox.Orders;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "OutboxInbox.Orders", Version = "v1" }));
+
 var connectionString = builder.Configuration.GetConnectionString("Db") ??
     "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=fxlink_orders";
 builder.Services.AddDbContext<OrdersDbContext>(o => o.UseNpgsql(connectionString));
@@ -26,6 +29,10 @@ builder.Services.AddFxLink(opts =>
 });
 
 var app = builder.Build();
+
+app.UseSwagger();
+app.UseSwaggerUI();
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<OrdersDbContext>().Database.Migrate();

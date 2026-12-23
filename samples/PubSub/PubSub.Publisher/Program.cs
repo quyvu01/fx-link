@@ -5,10 +5,17 @@ using PubSub.Contracts;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "PubSub.Publisher", Version = "v1" }));
+
 // The publisher needs no consumer: it only knows the message and the broker.
 builder.Services.AddFxLink(opts => opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "/")));
 
 var app = builder.Build();
+
+app.UseSwagger();
+app.UseSwaggerUI();
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 app.MapPost("/orders", async (string customer, decimal total, IPublisher publisher, CancellationToken token) =>
 {

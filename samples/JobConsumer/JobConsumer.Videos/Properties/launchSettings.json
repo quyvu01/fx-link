@@ -3,7 +3,11 @@
     "JobConsumer.Videos": {
       "commandName": "Project",
       "applicationUrl": "http://localhost:5601",
-      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "launchBrowser": true,
+      "launchUrl": "swagger"
     }
   }
 }

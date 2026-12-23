@@ -5,9 +5,16 @@ using RequestReply.Contracts;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "RequestReply.Catalog", Version = "v1" }));
+
 builder.Services.AddFxLink(opts => opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "/")));
 
 var app = builder.Build();
+
+app.UseSwagger();
+app.UseSwaggerUI();
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 // Asks the pricing service and waits for its answer. IRequester<TRequest> is resolved by the request type.
 app.MapGet("/prices/{sku}", async (string sku, IRequester<GetPrice> requester, CancellationToken token) =>

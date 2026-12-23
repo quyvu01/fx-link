@@ -3,7 +3,11 @@
     "RequestReply.Catalog": {
       "commandName": "Project",
       "applicationUrl": "http://localhost:5201",
-      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "launchBrowser": true,
+      "launchUrl": "swagger"
     }
   }
 }

@@ -3,7 +3,11 @@
     "OutboxInbox.Billing": {
       "commandName": "Project",
       "applicationUrl": "http://localhost:5502",
-      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "launchBrowser": true,
+      "launchUrl": "swagger"
     }
   }
 }

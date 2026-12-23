@@ -6,6 +6,9 @@ using RoutingSlip.Orders;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "RoutingSlip.Orders", Version = "v1" }));
+
 builder.Services.AddFxLink(opts =>
 {
     // The events of the slips this service starts (see RoutingSlipEventsConsumer), and the last step of the slip.
@@ -15,6 +18,10 @@ builder.Services.AddFxLink(opts =>
 });
 
 var app = builder.Build();
+
+app.UseSwagger();
+app.UseSwaggerUI();
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 app.MapPost("/orders", async (string sku, int quantity, decimal amount, bool? decline, IRoutingSlipExecutor executor,
     CancellationToken token) =>

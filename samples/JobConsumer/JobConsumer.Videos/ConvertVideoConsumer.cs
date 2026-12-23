@@ -15,7 +15,7 @@ public sealed class ConvertVideoConsumer(ILogger<ConvertVideoConsumer> logger) :
         // The token is cancelled when the job is cancelled, times out, or the service stops.
         for (var second = 1; second <= job.Seconds; second++)
         {
-            await Task.Delay(TimeSpan.FromSeconds(1), context.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(5), context.CancellationToken);
             await context.SetJobProgressAsync(second, job.Seconds); // visible to the job's state machine
         }
 

@@ -6,6 +6,9 @@ using Pipeline.Producer;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "Pipeline.Producer", Version = "v1" }));
+
 builder.Services.AddFxLink(opts =>
 {
     opts.AddPublishObserver<PublishObserver>();
@@ -13,6 +16,10 @@ builder.Services.AddFxLink(opts =>
 });
 
 var app = builder.Build();
+
+app.UseSwagger();
+app.UseSwaggerUI();
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 app.MapPost("/payments", async (decimal amount, string behavior, IPublisher publisher, CancellationToken token) =>
 {

@@ -23,7 +23,7 @@ dotnet run --project samples/PubSub/PubSub.Analytics
 dotnet run --project samples/PubSub/PubSub.Publisher
 ```
 
-Every web service has a `.http` file next to its `Program.cs` with the requests to send, and logs what it does with
+Every web service has Swagger UI at `/swagger` (its root redirects there) and a `.http` file next to its `Program.cs` with the requests to send, and logs what it does with
 a `[ServiceName]` prefix. The broker is expected on `localhost:5672` with the default `guest` user and the `/` virtual
 host; its management UI is on <http://localhost:15672>.
 

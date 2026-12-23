@@ -8,6 +8,9 @@ using StateMachine.Reservations;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "StateMachine.Reservations", Version = "v1" }));
+
 // PostgreSQL (samples/docker-compose.yml): the instances live in the fxlink_reservations database, created at startup.
 var connectionString = builder.Configuration.GetConnectionString("Db") ??
     "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=fxlink_reservations";
@@ -35,6 +38,10 @@ builder.Services.AddFxLink(opts =>
 });
 
 var app = builder.Build();
+
+app.UseSwagger();
+app.UseSwaggerUI();
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<ReservationDbContext>().Database.Migrate();
