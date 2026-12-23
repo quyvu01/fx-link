@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using FxLink.Abstractions;
 using FxLink.BackgroundServices;
@@ -38,6 +39,39 @@ public class OutboxDispatcherWorkerTests
 
             return Task.CompletedTask;
         }
+    }
+
+    // A scoped store that remembers which instance marked each message dispatched: a backend such as an EF Core
+    // DbContext is not safe to share between partitions that are dispatched at the same time.
+    private sealed class ScopedStore(IOutboxStore inner, ConcurrentBag<Guid> usedBy) : IOutboxStore
+    {
+        private readonly Guid _instance = Guid.NewGuid();
+
+        public Task EnqueueAsync(OutboxMessage message, CancellationToken token = default) =>
+            inner.EnqueueAsync(message, token);
+
+        public Task<IReadOnlyList<Guid>> GetPendingPartitionKeysAsync(int max, CancellationToken token = default) =>
+            inner.GetPendingPartitionKeysAsync(max, token);
+
+        public Task<IReadOnlyList<OutboxMessage>> GetPendingByPartitionAsync(Guid partitionKey, int max,
+            CancellationToken token = default) => inner.GetPendingByPartitionAsync(partitionKey, max, token);
+
+        public Task<bool> MarkDispatchedAsync(Guid outboxMessageId, long leaseVersion,
+            CancellationToken token = default)
+        {
+            usedBy.Add(_instance);
+            return inner.MarkDispatchedAsync(outboxMessageId, leaseVersion, token);
+        }
+
+        public Task<bool> MarkFailedAsync(Guid outboxMessageId, long leaseVersion, string error,
+            CancellationToken token = default) => inner.MarkFailedAsync(outboxMessageId, leaseVersion, error, token);
+
+        public Task<bool> MarkDeadLetteredAsync(Guid outboxMessageId, long leaseVersion, string reason,
+            CancellationToken token = default) =>
+            inner.MarkDeadLetteredAsync(outboxMessageId, leaseVersion, reason, token);
+
+        public Task DeleteDispatchedBeforeAsync(DateTime cutoff, CancellationToken token = default) =>
+            inner.DeleteDispatchedBeforeAsync(cutoff, token);
     }
 
     private static OutboxDispatcherOptions FastOptions => new()
@@ -159,5 +193,45 @@ public class OutboxDispatcherWorkerTests
         connector.Received.Count.ShouldBe(2);
         connector.Received.ShouldContain(new Payload("partition-a"));
         connector.Received.ShouldContain(new Payload("partition-b"));
+    }
+
+    [Fact]
+    public async Task Each_partition_is_dispatched_with_a_store_of_its_own_scope()
+    {
+        var leaseStore = new InMemoryPartitionLeaseStore();
+        var shared = new InMemoryOutboxStore(leaseStore);
+        var connector = new RecordingClientConnector<Payload>(expectedCount: 2);
+        var usedBy = new ConcurrentBag<Guid>();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddScoped<IOutboxStore>(_ => new ScopedStore(shared, usedBy));
+        services.AddSingleton<IPartitionLeaseStore>(leaseStore);
+        services.AddSingleton<IClientConnector<Payload>>(connector);
+        services.AddTransient(typeof(PublisherPipelineBehaviorOrchestrator<>));
+        services.AddSingleton(typeof(OutboxTypedRowSender<>));
+        services.AddSingleton<OutboxRowSender>();
+        var provider = services.BuildServiceProvider();
+        var registry = new OutboxRegistry();
+        registry.RegisterDefault();
+
+        await shared.EnqueueAsync(RowFor(new Payload("partition-a"), Guid.NewGuid()));
+        await shared.EnqueueAsync(RowFor(new Payload("partition-b"), Guid.NewGuid()));
+
+        var worker = new OutboxDispatcherWorker(registry, provider, provider.GetRequiredService<OutboxRowSender>(),
+            provider.GetRequiredService<ILogger<OutboxDispatcherWorker>>(), FastOptions);
+
+        await worker.StartAsync(CancellationToken.None);
+        try
+        {
+            await connector.WhenReceived.WaitAsync(TimeSpan.FromSeconds(3));
+            await Task.Delay(200); // the second partition marks its row after sending it
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
+
+        usedBy.Distinct().Count().ShouldBe(2);
     }
 }

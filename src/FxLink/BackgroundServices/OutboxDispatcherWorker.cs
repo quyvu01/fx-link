@@ -47,13 +47,18 @@ internal sealed class OutboxDispatcherWorker(
         {
             try
             {
-                using var scope = serviceProvider.CreateScope();
-                var (store, leases) = ResolveStore(scope.ServiceProvider, messageType);
+                IReadOnlyList<Guid> partitionKeys;
+                using (var scope = serviceProvider.CreateScope())
+                {
+                    var (store, _) = ResolveStore(scope.ServiceProvider, messageType);
+                    partitionKeys = await store
+                        .GetPendingPartitionKeysAsync(outboxDispatcherOptions.MaxPartitionsPerTick, stoppingToken);
+                }
 
-                var partitionKeys = await store
-                    .GetPendingPartitionKeysAsync(outboxDispatcherOptions.MaxPartitionsPerTick, stoppingToken);
-                var tasks = partitionKeys.Select(key => DispatchPartitionAsync(store, leases, key, stoppingToken));
-                await Task.WhenAll(tasks);
+                // Partitions run in parallel, so each gets a scope of its own: a scope-aware backend (an EF Core
+                // DbContext) is not safe to share between concurrent operations.
+                await Task.WhenAll(partitionKeys.Select(key =>
+                    DispatchPartitionInScopeAsync(messageType, key, stoppingToken)));
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -73,6 +78,14 @@ internal sealed class OutboxDispatcherWorker(
                 break;
             }
         }
+    }
+
+    private async Task DispatchPartitionInScopeAsync(Type messageType, Guid partitionKey,
+        CancellationToken stoppingToken)
+    {
+        using var scope = serviceProvider.CreateScope();
+        var (store, leases) = ResolveStore(scope.ServiceProvider, messageType);
+        await DispatchPartitionAsync(store, leases, partitionKey, stoppingToken);
     }
 
     private async Task DispatchPartitionAsync(IOutboxStore store, IPartitionLeaseStore leases, Guid partitionKey,
