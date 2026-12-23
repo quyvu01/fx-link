@@ -8,7 +8,9 @@ using OutboxInbox.Orders;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDbContext<OrdersDbContext>(o => o.UseSqlite("Data Source=orders.db"));
+var connectionString = builder.Configuration.GetConnectionString("Db") ??
+    "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=fxlink_orders";
+builder.Services.AddDbContext<OrdersDbContext>(o => o.UseNpgsql(connectionString));
 
 builder.Services.AddFxLink(opts =>
 {

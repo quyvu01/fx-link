@@ -6,7 +6,9 @@ using OutboxInbox.Billing;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDbContext<BillingDbContext>(o => o.UseSqlite("Data Source=billing.db"));
+var connectionString = builder.Configuration.GetConnectionString("Db") ??
+    "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=fxlink_billing";
+builder.Services.AddDbContext<BillingDbContext>(o => o.UseNpgsql(connectionString));
 
 builder.Services.AddFxLink(opts =>
 {

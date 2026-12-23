@@ -1,4 +1,3 @@
-using FxLink.Entities;
 using FxLink.EntityFramework.Extensions;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,9 +18,6 @@ public sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options) :
     {
         // The outbox is a table of your own database: the messages are written by the same SaveChanges as the order.
         modelBuilder.AddOutboxMessageEntity();
-
-        // SQLite has no identity column for OutboxMessage.Sequence, so the application assigns it (see the class).
-        modelBuilder.Entity<OutboxMessage>().Property(m => m.Sequence).HasValueGenerator<SqliteSequenceGenerator>();
         base.OnModelCreating(modelBuilder);
     }
 }

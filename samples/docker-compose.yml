@@ -1,4 +1,4 @@
-# The broker every sample talks to: RabbitMQ with the delayed-message exchange plugin that FxLink's retry and
+# What the samples talk to. RabbitMQ, with the delayed-message exchange plugin that FxLink's retry and
 # schedule features use. Management UI: http://localhost:15672 (guest / guest).
 services:
   rabbitmq:
@@ -6,3 +6,12 @@ services:
     ports:
       - "5672:5672"
       - "15672:15672"
+
+  # Used by the samples that keep state: StateMachine, OutboxInbox and JobConsumer.
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"

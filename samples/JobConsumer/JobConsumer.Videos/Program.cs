@@ -1,6 +1,7 @@
 using System.Data;
 using FxLink.Abstractions;
 using FxLink.EntityFramework.Extensions;
+using FxLink.EntityFramework.Registries;
 using FxLink.Extensions;
 using FxLink.RabbitMq.Extensions;
 using FxLink.Statics;
@@ -10,7 +11,9 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDbContext<JobsDbContext>(o => o.UseSqlite("Data Source=jobs.db"));
+var connectionString = builder.Configuration.GetConnectionString("Db") ??
+    "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=fxlink_jobs";
+builder.Services.AddDbContext<JobsDbContext>(o => o.UseNpgsql(connectionString));
 
 builder.Services.AddFxLink(opts =>
 {
@@ -28,9 +31,10 @@ builder.Services.AddFxLink(opts =>
         })
         .EntityFrameworkRepository(ef =>
         {
-            ef.SetIsolationLevel(IsolationLevel.Serializable);
+            ef.SetIsolationLevel(IsolationLevel.ReadCommitted);
             ef.DbContextFactory(sp => sp.GetRequiredService<JobsDbContext>());
-            ef.UseConcurrencyMode(mode => mode.Optimistic());
+            // A lock per job instance in PostgreSQL, so the job, job type and attempt machines never overwrite each other.
+            ef.UseConcurrencyMode(mode => mode.Pessimistic(SqlDialect.PostgreSql));
         });
 });
 

@@ -8,8 +8,10 @@ using StateMachine.Reservations;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// SQLite: the instances live in reservations.db next to the executable, created at startup.
-builder.Services.AddDbContext<ReservationDbContext>(o => o.UseSqlite("Data Source=reservations.db"));
+// PostgreSQL (samples/docker-compose.yml): the instances live in the fxlink_reservations database, created at startup.
+var connectionString = builder.Configuration.GetConnectionString("Db") ??
+    "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=fxlink_reservations";
+builder.Services.AddDbContext<ReservationDbContext>(o => o.UseNpgsql(connectionString));
 
 builder.Services.AddFxLink(opts =>
 {
