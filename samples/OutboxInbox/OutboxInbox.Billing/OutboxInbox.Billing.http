@@ -1,0 +1,2 @@
+### One invoice per committed order
+GET http://localhost:5502/invoices

@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "OutboxInbox.Billing": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5502",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    }
+  }
+}

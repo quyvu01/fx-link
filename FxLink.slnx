@@ -18,6 +18,11 @@
     <Project Path="tests/FxLink.Nats.Tests/FxLink.Nats.Tests.csproj" />
     <Project Path="tests/FxLink.Tests/FxLink.Tests.csproj" />
   </Folder>
+  <Folder Name="/Samples/OutboxInbox/">
+    <Project Path="samples/OutboxInbox/OutboxInbox.Billing/OutboxInbox.Billing.csproj" />
+    <Project Path="samples/OutboxInbox/OutboxInbox.Contracts/OutboxInbox.Contracts.csproj" />
+    <Project Path="samples/OutboxInbox/OutboxInbox.Orders/OutboxInbox.Orders.csproj" />
+  </Folder>
   <Folder Name="/Samples/PubSub/">
     <Project Path="samples/PubSub/PubSub.Analytics/PubSub.Analytics.csproj" />
     <Project Path="samples/PubSub/PubSub.Contracts/PubSub.Contracts.csproj" />

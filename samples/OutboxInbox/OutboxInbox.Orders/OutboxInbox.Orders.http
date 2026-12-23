@@ -1,0 +1,8 @@
+### Saves the order and, through the outbox, its OrderPlaced message
+POST http://localhost:5501/orders?customer=Ada&total=42.50
+
+### Crashes before the commit: no order and no message
+POST http://localhost:5501/orders?customer=Grace&total=10&crash=true
+
+### The committed orders
+GET http://localhost:5501/orders

@@ -1,0 +1,36 @@
+using FxLink.EntityFramework.Extensions;
+using FxLink.Extensions;
+using FxLink.RabbitMq.Extensions;
+using Microsoft.EntityFrameworkCore;
+using OutboxInbox.Billing;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddDbContext<BillingDbContext>(o => o.UseSqlite("Data Source=billing.db"));
+
+builder.Services.AddFxLink(opts =>
+{
+    opts.AddConsumersFromAssemblies(typeof(Program).Assembly);
+    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "/"));
+
+    // A message that was already handled by a consumer (a redelivery after a crash or a lost ack) is skipped.
+    opts.UseInbox(inbox =>
+    {
+        inbox.EntityFrameworkInbox(ef => ef.AddDbContext<BillingDbContext>());
+        inbox.Options(o =>
+        {
+            o.ClaimDuration = TimeSpan.FromMinutes(5);
+            o.ClaimRenewInterval = TimeSpan.FromMinutes(2);
+        });
+    });
+});
+
+var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+    scope.ServiceProvider.GetRequiredService<BillingDbContext>().Database.EnsureCreated();
+
+app.MapGet("/invoices", async (BillingDbContext db, CancellationToken token) =>
+    await db.Invoices.AsNoTracking().ToListAsync(token));
+
+app.Run();
