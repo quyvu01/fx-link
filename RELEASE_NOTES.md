@@ -1,0 +1,57 @@
+# Release notes
+
+## 5.0.0
+
+A major version: routing slips and the consumer endpoint API changed in ways that need small edits in code written
+against 4.1.0. Everything else is additive.
+
+### Breaking changes
+
+- **Routing slip builder.** `IRoutingSlipBuilder.AddArgument` is now `AddActivity`, and `SetVariable` is now
+  `AddVariable`. `AddActivity` rejects a null argument and `AddVariable` a blank key.
+- **Routing slip results.** `IExecuteResult.IsCompleted` is gone: an activity result is created with `Completed`,
+  `Fault`, `Terminate` or `ReviseItinerary` and the slip reads its state from there.
+- **Routing slip events.** A slip publishes a single `RoutingSlipEvent` with a `Kind`
+  (`RoutingSlipEventKind`, a flags enum), and the event goes to every consumer of `RoutingSlipEvent`. The per-event
+  `Destination<TMessage>` option and the destination of a subscription are removed. `AddSubscription` takes only the
+  kinds to receive: `AddSubscription(RoutingSlipEventKind events = All)`. `RoutingSlipEventKind.Compensated` is
+  removed; a faulted slip ends with `Faulted`.
+- **Failed compensation.** When a compensation fails, the rollback stops there; the entries before it are not
+  compensated, and the slip ends with `CompensationFailed`.
+- **Consumer endpoints.** The transport-specific `ReceiveEndpoint(string)` extensions (RabbitMQ, SQS) and their
+  definition types are replaced by one `IConsumerConfigurator<T>.ReceiveEndpoint(Uri, Action<IReceiveEndpointConfigurator>)`
+  in core, read by all four transports.
+
+### New
+
+- **Routing slips.**
+  - `Terminate()` ends a slip early without a fault; the steps after it are skipped.
+  - `ReviseItinerary(...)` lets an activity change the steps after it, and a `Revised` event reports the previous and
+    the new steps. `IItineraryBuilder` can add activities and variables and keep the remaining steps
+    (`AddActivitiesFromSourceItinerary`).
+  - A slip has a tracking number (`AddTrackingNumber`) and an opt-in subscription to its events.
+  - Steps addressed by a `Uri` are routed to an exchange, SNS topic, NATS subject or Service Bus topic of their own
+    destination, and a warning is logged when a message is published to a destination nobody listens on.
+- **Endpoints that delete themselves.** `AutoDeleteOnIdle(TimeSpan?)` on a consumer endpoint removes it after it has
+  been idle: RabbitMQ `x-expires`, NATS `InactiveThreshold`, Service Bus `AutoDeleteOnIdle` (at least 5 minutes, otherwise
+  an `ArgumentOutOfRangeException`), SQS at shutdown (best effort). The default idle time is 5 minutes.
+- **Samples.** The samples are rebuilt as small clusters, each a solution of its own with a Contracts project and one
+  project per service, on RabbitMQ and PostgreSQL (`samples/`): PubSub, RequestReply, RoutingSlip (five scenarios),
+  StateMachine, OutboxInbox, JobConsumer and Pipeline. The services have Swagger UI and the stateful ones use EF Core
+  migrations.
+
+### Fixes
+
+- **State machines:** `Response` and `ResponseAsync` always threw because the reply context had no service provider,
+  so the requester waited for its timeout.
+- **Outbox:** the dispatcher used one `IOutboxStore` for all partitions at the same time. With EF Core that is one
+  `DbContext` shared by several tasks; it failed with "A second operation was started" and sent messages again. Each
+  partition now has a scope of its own.
+- **In-memory transport:** messages published in a burst could be lost.
+- **NATS:** the schedule time is formatted with the invariant culture.
+- **SQS:** consumers are null-safe with the collections of AWSSDK 4.
+
+### Tests and CI
+
+- The integration tests start RabbitMQ and PostgreSQL themselves (Testcontainers) and run in CI on `net8.0`,
+  `net9.0`, `net10.0` and `net11.0`. A broker that cannot be reached fails a test instead of passing it.
