@@ -42,6 +42,19 @@ docker run -d --name fxlink_localstack_test -p 4567:4566 \
   localstack/localstack:3
 ```
 
+## Reliability guarantees (`Reliability/`)
+
+Each test starts a whole application (`Support/ReliabilityHost.cs`: its own RabbitMQ virtual host and PostgreSQL
+database, every hosted service running) and checks a promise the library makes. They carry `[Trait("Guarantee", ...)]`.
+
+| Guarantee | Proven by |
+|---|---|
+| Outbox: a message is sent only if its transaction commits | `OutboxReliabilityTests` |
+| Outbox: every committed message is sent exactly once, even with many partitions at once | `OutboxReliabilityTests` (regression: the dispatcher shared one `DbContext`) |
+| Outbox: what one handler publishes arrives in the order it was published | `OutboxReliabilityTests` (regression: ids that were random inside a millisecond reordered the rows) |
+| Inbox: a message delivered more than once, or again after a restart, is handled once | `InboxReliabilityTests` |
+| Retry: a failing consumer is tried again after its waits, and a message that cannot succeed is dead-lettered once | `RetryReliabilityTests` |
+
 ## What's here
 
 - `RabbitMqLifecycleTests`, `NatsLifecycleTests`, `SqsLifecycleTests` — start/request-or-publish/
