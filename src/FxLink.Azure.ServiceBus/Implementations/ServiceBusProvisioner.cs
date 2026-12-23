@@ -30,7 +30,7 @@ internal sealed class ServiceBusProvisioner(
         await ProvisionReplyQueueAsync(topology.ReplyQueueName, token);
     }
 
-    // For a type this process only publishes: as MassTransit does, the publisher makes sure the topic is there.
+    // For a type this process only publishes: the publisher makes sure the topic is there.
     public async Task EnsureTopicAsync(string topic, CancellationToken token)
     {
         if (await Admin.TopicExistsAsync(topic, token)) return;

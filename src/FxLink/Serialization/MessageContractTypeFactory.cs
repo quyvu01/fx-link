@@ -74,7 +74,7 @@ internal static class MessageContractTypeFactory
         var propertyBuilder = typeBuilder.DefineProperty(property.Name, PropertyAttributes.None, propertyType, null);
 
         // Public + SpecialName + HideBySig + Final + Virtual + VtableLayoutMask(NewSlot) is the
-        // exact attribute combination MassTransit's shipped DynamicImplementationBuilder uses —
+        // attribute combination of an implicit interface implementation —
         // implicit interface implementation (matching get_X/set_X by name+signature) satisfies the
         // interface's getter without an explicit TypeBuilder.DefineMethodOverride call.
         const MethodAttributes accessorAttributes = MethodAttributes.Public | MethodAttributes.SpecialName

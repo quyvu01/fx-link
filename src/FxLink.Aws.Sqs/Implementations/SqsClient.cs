@@ -492,7 +492,7 @@ internal sealed class SqsClient(
         }
     }
 
-    // As MassTransit does: a publisher creates the topic, so publishing a message nobody consumes is not an
+    // A publisher creates the topic, so publishing a message nobody consumes is not an
     // error. CreateTopic returns the existing topic when there is one.
     public async ValueTask<string> GetOrCreateTopicArnAsync(Type messageType, string destination = null,
         CancellationToken token = default)

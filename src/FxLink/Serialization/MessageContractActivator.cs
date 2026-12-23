@@ -37,7 +37,7 @@ namespace FxLink.Serialization;
 /// target key type) is silently skipped, not an error; this is a static reflection utility with no
 /// logger/DI access, used from both PublisherImpl and the JSON converter factory. Not guarded
 /// against cyclic object graphs — a self-referencing source object would recurse until the stack
-/// overflows, same as MassTransit's own initializer chain.
+/// overflows.
 /// </summary>
 internal static class MessageContractActivator
 {
@@ -215,7 +215,7 @@ internal static class MessageContractActivator
     }
 
     // Always builds a concrete Dictionary<TKey,TValue> — it satisfies IDictionary<,>/
-    // IReadOnlyDictionary<,> targets directly. No key-conversion support (unlike MassTransit) —
+    // IReadOnlyDictionary<,> targets directly. No key-conversion support:
     // an entry whose key isn't already assignable to the target key type is skipped.
     private static object BuildDictionary(Type keyType, Type valueType, IDictionary sourceDictionary)
     {

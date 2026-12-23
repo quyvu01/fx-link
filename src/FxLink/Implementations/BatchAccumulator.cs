@@ -112,8 +112,7 @@ internal sealed class BatchAccumulator<TMessage> : IBatchAccumulator<TMessage>, 
     }
 
     // Kept alive for the accumulator's whole lifetime, one per group-key — never removed, even
-    // after a flush. Simpler than tracking identity-on-removal (what MassTransit's BatchCollector
-    // does), at the cost of holding one empty BatchState per distinct key forever. Acceptable
+    // after a flush. Simpler than tracking identity-on-removal, at the cost of holding one empty BatchState per distinct key forever. Acceptable
     // trade-off unless a consumer sees unbounded key cardinality (e.g. one key per customer,
     // forever) — flagged as a known limitation, not solved here.
     private sealed class BatchState

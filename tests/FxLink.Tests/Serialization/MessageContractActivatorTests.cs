@@ -98,8 +98,7 @@ public class MessageContractActivatorTests
     [Fact]
     public void CreateFrom_does_not_convert_a_string_into_a_guid_target_property()
     {
-        // Guid does not implement IConvertible — deliberately out of scope for now, unlike
-        // MassTransit's dedicated GuidTypeConverter.
+        // Guid does not implement IConvertible — deliberately out of scope for now.
         var message = MessageContractActivator.CreateFrom<IOrderCreatedContract>(new
         {
             OrderId = "3fa85f64-5717-4562-b3fc-2c963f66afa6", Amount = 42m

@@ -9,7 +9,7 @@ internal interface IInstanceConsumer
 {
     /// <summary>
     /// For brokers that cannot tie an endpoint to a connection: how long a per-instance endpoint may sit unused
-    /// before the broker removes it (MassTransit's default for temporary endpoints).
+    /// before the broker removes it.
     /// </summary>
     static readonly TimeSpan EndpointIdleTimeout = TimeSpan.FromMinutes(5);
 }

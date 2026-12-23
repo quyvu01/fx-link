@@ -85,7 +85,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
         }
     }
 
-    // As MassTransit does: publishing a message nobody consumes yet must not fail with NOT_FOUND (which also
+    // Publishing a message nobody consumes yet must not fail with NOT_FOUND (which also
     // closes the channel), so the publisher declares the exchange itself.
     public async Task EnsureExchangeAsync(string exchangeName, CancellationToken token = default)
     {
@@ -280,7 +280,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                     _ => new QueueConfiguration(consumerType.GetConsumerName(), null)
                 };
 
-                // A queue per instance for messages that name an instance. As in MassTransit it is temporary:
+                // A queue per instance for messages that name an instance. It is temporary:
                 // the next start has a new id, so nothing could ever read this one again.
                 var perInstance = typeof(IInstanceConsumer).IsAssignableFrom(consumerType);
                 if (perInstance)
@@ -291,8 +291,8 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
                 var durable = _rabbitMqConfiguration.Durable && !perInstance;
                 var deadLetterQueue = queueName.DeadLetterQueueName();
-                // A temporary endpoint (deleted when idle, and not durable) belongs to this instance alone, as in
-                // MassTransit. RabbitMQ 4 no longer allows a transient queue that is not exclusive.
+                // A temporary endpoint (deleted when idle, and not durable) belongs to this instance alone.
+                // RabbitMQ 4 no longer allows a transient queue that is not exclusive.
                 var exclusive = deleteOnIdle is not null && !durable;
                 // x-expires: the broker deletes a queue nobody has consumed from for that long. The queue is
                 // declared with it, so changing the time of a queue that already exists needs the queue deleted first.

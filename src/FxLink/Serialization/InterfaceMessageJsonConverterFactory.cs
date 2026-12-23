@@ -16,7 +16,7 @@ internal sealed class InterfaceMessageJsonConverterFactory : JsonConverterFactor
     public override bool CanConvert(Type typeToConvert) =>
         typeToConvert.IsInterface && IsEligibleMessageContract(typeToConvert);
 
-    // Mirrors MassTransit's MessageTypeCache.CheckIfValidMessageType exclusions: reject types with
+    // Rejects types with
     // no/System namespace and types defined in the same assembly as System.Object (corlib) — this
     // is what keeps IEnumerable<T>/IDictionary<K,V>/IDisposable/IComparable etc. out of this path.
     private static bool IsEligibleMessageContract(Type type) =>

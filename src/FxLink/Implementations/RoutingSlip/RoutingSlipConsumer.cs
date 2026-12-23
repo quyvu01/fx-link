@@ -221,7 +221,7 @@ internal class RoutingSlipConsumer<TVariable>(
         }
     }
 
-    // The activity asked to end the slip: it counts as completed (as in MassTransit), its steps after it are skipped, and
+    // The activity asked to end the slip: it counts as completed, its steps after it are skipped, and
     // the slip then completes like any other. Nothing is compensated, there is no fault. Completed is therefore still the
     // last event of every slip that did not fault, and Terminated says that it ended early and what it skipped.
     private async Task TerminateAsync(SlipData slip, Type consumerType, object argument, CancellationToken token)
@@ -237,7 +237,7 @@ internal class RoutingSlipConsumer<TVariable>(
         await PublishNextAsync(slip with { RemainingItineraries = [] }, token);
     }
 
-    // The activity completed and replaced the steps after it. As in MassTransit it is a completed activity (its log stays,
+    // The activity completed and replaced the steps after it. It is a completed activity (its log stays,
     // so it is compensated if a later step faults), and the slip goes on with the new steps. The new itinerary is built
     // before anything is published: a step that cannot be built must not leave an ActivityCompleted behind for an
     // activity the delivery will run again.
@@ -356,7 +356,7 @@ internal class RoutingSlipConsumer<TVariable>(
         var compensateResult = await proxy.CompensateAsync(log, context, token);
         if (!compensateResult.IsCompensated)
         {
-            // As in MassTransit, a compensation that fails ends the rollback: the entries before it are not
+            // A compensation that fails ends the rollback: the entries before it are not
             // compensated, because undoing them on top of a step that could not be undone is not safe to guess at.
             logger.LogError(compensateResult.Exception,
                 "[RoutingSlipConsumer] Compensate faulted for {LogType} on routing slip {TrackingNumber}; " +
@@ -403,7 +403,7 @@ internal class RoutingSlipConsumer<TVariable>(
     }
 
     // Tells the subscription (if the slip has one and wants this kind) what just happened. Called before the slip
-    // moves on, as MassTransit does: a retry of the delivery can send the same event again, but a slip that moved
+    // moves on: a retry of the delivery can send the same event again, but a slip that moved
     // on can never be missing its event. A failure to publish is logged and never touches the slip itself.
     private async Task PublishEventAsync(SlipData slip, RoutingSlipEventKind kind, Type activityType = null,
         object argument = null, string logJson = null, Exception exception = null,

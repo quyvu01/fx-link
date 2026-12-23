@@ -4,7 +4,6 @@ namespace FxLink.Wrappers;
 /// Lazily creates a <typeparamref name="T"/> and transparently replaces it with a fresh one once it
 /// reports <see cref="IRecyclable.Stopping"/> — callers always read <see cref="Current"/> and never
 /// have to know whether the instance they get back is the original or a recreated one.
-/// Same pattern as MassTransit's Util.Recycle&lt;T&gt;, minus the full Agent/Supervisor machinery.
 /// </summary>
 public sealed class Recycle<T> where T : class, IRecyclable
 {
@@ -26,8 +25,8 @@ public sealed class Recycle<T> where T : class, IRecyclable
         {
             var instance = _factory.Invoke();
 
-            // Only hook Stopping once the instance actually exists — mirrors MassTransit's
-            // Recycle<T>, which registers on supervisor.Stopping right after creating it.
+            // Only hook Stopping once the instance actually exists so a failed
+            // creation is never hooked.
             _ = instance.Stopping.ContinueWith(_ => CreateNext(),
                 TaskContinuationOptions.RunContinuationsAsynchronously);
 

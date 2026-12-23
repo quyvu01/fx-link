@@ -24,7 +24,6 @@ internal sealed class ItineraryBuilder : IItineraryBuilder
 
     public IItineraryBuilder AddActivitiesFromSourceItinerary()
     {
-        // The steps the slip had left can only be put back once, as in MassTransit.
         if (_sourceAdded) return this;
         _sourceAdded = true;
         _itinerarySteps.Add(new RevisedItinerarySteps());

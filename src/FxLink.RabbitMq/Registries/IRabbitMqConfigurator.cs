@@ -27,7 +27,7 @@ public interface IRabbitMqConfigurator
 
     /// <summary>
     /// Declares queues, exchanges, retry and dead-letter topology as durable and publishes messages as
-    /// persistent, so they survive a broker restart. Defaults to <c>true</c> (as in MassTransit).
+    /// persistent, so they survive a broker restart. Defaults to <c>true</c>.
     /// Changing it for an existing deployment requires deleting or renaming its already-declared queues and
     /// exchanges, because RabbitMQ rejects re-declaring them with a different durability.
     /// <para>
@@ -54,7 +54,7 @@ public interface IRabbitMqConfigurator
     /// broker never accepted surfaces as an exception instead of being silently lost — which matters most
     /// for the Outbox, which deletes a row as soon as its publish returns. A broker nack throws a
     /// <c>PublishException</c>; a message returned as unroutable (no queue bound yet) is only logged, as
-    /// before. Defaults to <c>true</c> (as in MassTransit); turning it off trades that guarantee for
+    /// before. Defaults to <c>true</c>; turning it off trades that guarantee for
     /// one less broker round-trip per publish.
     /// </summary>
     void PublisherConfirms(bool enabled);
