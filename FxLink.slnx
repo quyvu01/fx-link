@@ -15,6 +15,8 @@
     <Project Path="tests/FxLink.Azure.ServiceBus.Tests/FxLink.Azure.ServiceBus.Tests.csproj" />
     <Project Path="tests/FxLink.EntityFramework.Tests/FxLink.EntityFramework.Tests.csproj" />
     <Project Path="tests/FxLink.IntegrationTests/FxLink.IntegrationTests.csproj" />
+    <Project Path="tests/FxLink.IntegrationTests.Contracts/FxLink.IntegrationTests.Contracts.csproj" />
+    <Project Path="tests/FxLink.IntegrationTests.CrashHost/FxLink.IntegrationTests.CrashHost.csproj" />
     <Project Path="tests/FxLink.Nats.Tests/FxLink.Nats.Tests.csproj" />
     <Project Path="tests/FxLink.Tests/FxLink.Tests.csproj" />
   </Folder>

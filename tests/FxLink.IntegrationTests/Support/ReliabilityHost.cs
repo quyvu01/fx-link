@@ -15,39 +15,25 @@ using RabbitMQ.Client;
 
 namespace FxLink.IntegrationTests.Support;
 
-// A complete FxLink application for one test: its own RabbitMQ virtual host (so no other test can read its queues),
-// its own PostgreSQL database, and every hosted service the library registers (the broker connector, the outbox
-// dispatcher, the cleanup workers) started the way a real host starts them.
-//
-// Errors the library logs are collected in Errors, so a test can say "and nothing went wrong" instead of only
-// "and the message arrived".
-public sealed class ReliabilityHost : IAsyncDisposable
+// The RabbitMQ virtual host and PostgreSQL database that one or more hosts share. A test that needs two instances of the
+// same application, or an application and a process it kills, creates one of these and starts every host on it.
+public sealed class ReliabilityEnvironment : IAsyncDisposable
 {
-    private readonly string _escapedVhost;
     private readonly HttpClient _management;
-    private readonly List<IHostedService> _started = [];
 
-    private ReliabilityHost(ServiceProvider services, string vhost, string connectionString, HttpClient management,
-        ErrorLog errors)
+    private ReliabilityEnvironment(string vhost, string connectionString, HttpClient management)
     {
-        Services = services;
         Vhost = vhost;
         ConnectionString = connectionString;
         _management = management;
-        _escapedVhost = Uri.EscapeDataString(vhost);
-        Errors = errors;
     }
 
-    public ServiceProvider Services { get; }
     public string Vhost { get; }
     public string ConnectionString { get; }
-    public ErrorLog Errors { get; }
+    internal HttpClient Management => _management;
+    internal string EscapedVhost => Uri.EscapeDataString(Vhost);
 
-    // configureServices registers what the application owns (its DbContext, the objects tests assert on) and gets the
-    // connection string of the test's database; configureFxLink is the AddFxLink callback.
-    public static async Task<ReliabilityHost> StartAsync(Action<IServiceCollection, string> configureServices,
-        Action<IConfigurator> configureFxLink, Func<IServiceProvider, Task> initialize = null,
-        Action<IRabbitMqConfigurator> configureRabbitMq = null)
+    public static async Task<ReliabilityEnvironment> CreateAsync()
     {
         await RabbitMqBroker.EnsureAsync();
         var connectionString = await PostgresDatabase.CreateDatabaseAsync();
@@ -63,22 +49,77 @@ public sealed class ReliabilityHost : IAsyncDisposable
                 new StringContent("""{"configure":".*","write":".*","read":".*"}""", Encoding.UTF8,
                     "application/json")))
             .EnsureSuccessStatusCode();
+        return new ReliabilityEnvironment(vhost, connectionString, management);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await _management.DeleteAsync($"/api/vhosts/{EscapedVhost}");
+        }
+        catch
+        {
+            // The container is removed at the end of the run anyway.
+        }
+
+        _management.Dispose();
+    }
+}
+
+// A complete FxLink application for one test: its own RabbitMQ virtual host (so no other test can read its queues),
+// its own PostgreSQL database, and every hosted service the library registers (the broker connector, the outbox
+// dispatcher, the cleanup workers) started the way a real host starts them.
+//
+// Errors the library logs are collected in Errors, so a test can say "and nothing went wrong" instead of only
+// "and the message arrived".
+public sealed class ReliabilityHost : IAsyncDisposable
+{
+    private readonly ReliabilityEnvironment _environment;
+    private readonly bool _ownsEnvironment;
+    private readonly List<IHostedService> _started = [];
+
+    private ReliabilityHost(ServiceProvider services, ReliabilityEnvironment environment, bool ownsEnvironment,
+        ErrorLog errors)
+    {
+        Services = services;
+        _environment = environment;
+        _ownsEnvironment = ownsEnvironment;
+        Errors = errors;
+    }
+
+    public ServiceProvider Services { get; }
+    public string Vhost => _environment.Vhost;
+    public string ConnectionString => _environment.ConnectionString;
+    public ErrorLog Errors { get; }
+
+    // configureServices registers what the application owns (its DbContext, the objects tests assert on) and gets the
+    // connection string of the test's database; configureFxLink is the AddFxLink callback. Pass an environment to start
+    // another instance on the same virtual host and database, and brokerHost/brokerPort to reach the broker through
+    // something other than its own address (a proxy that can cut the connection).
+    public static async Task<ReliabilityHost> StartAsync(Action<IServiceCollection, string> configureServices,
+        Action<IConfigurator> configureFxLink, Func<IServiceProvider, Task> initialize = null,
+        Action<IRabbitMqConfigurator> configureRabbitMq = null, ReliabilityEnvironment environment = null,
+        string brokerHost = null, int? brokerPort = null)
+    {
+        var owns = environment is null;
+        environment ??= await ReliabilityEnvironment.CreateAsync();
 
         var errors = new ErrorLog();
         var services = new ServiceCollection();
         services.AddLogging(b => b.AddProvider(errors).SetMinimumLevel(LogLevel.Warning));
-        configureServices(services, connectionString);
+        configureServices(services, environment.ConnectionString);
         services.AddFxLink(opts =>
         {
             configureFxLink(opts);
             opts.AddRabbitMq(c =>
             {
-                c.Host(RabbitMqBroker.Host, vhost, RabbitMqBroker.AmqpPort);
+                c.Host(brokerHost ?? RabbitMqBroker.Host, environment.Vhost, brokerPort ?? RabbitMqBroker.AmqpPort);
                 configureRabbitMq?.Invoke(c);
             });
         });
 
-        var host = new ReliabilityHost(services.BuildServiceProvider(), vhost, connectionString, management, errors);
+        var host = new ReliabilityHost(services.BuildServiceProvider(), environment, owns, errors);
         try
         {
             if (initialize is not null) await initialize(host.Services);
@@ -107,7 +148,7 @@ public sealed class ReliabilityHost : IAsyncDisposable
     // Names of the queues in this host's virtual host.
     public async Task<IReadOnlyList<string>> QueueNamesAsync()
     {
-        using var queues = JsonDocument.Parse(await _management.GetStringAsync($"/api/queues/{_escapedVhost}"));
+        using var queues = JsonDocument.Parse(await _environment.Management.GetStringAsync($"/api/queues/{_environment.EscapedVhost}"));
         return queues.RootElement.EnumerateArray().Select(q => q.GetProperty("name").GetString()).ToList();
     }
 
@@ -129,7 +170,7 @@ public sealed class ReliabilityHost : IAsyncDisposable
     // How many messages wait in a queue (0 when the queue does not exist).
     public async Task<int> MessageCountAsync(string queue)
     {
-        var response = await _management.GetAsync($"/api/queues/{_escapedVhost}/{Uri.EscapeDataString(queue)}");
+        var response = await _environment.Management.GetAsync($"/api/queues/{_environment.EscapedVhost}/{Uri.EscapeDataString(queue)}");
         if (!response.IsSuccessStatusCode) return 0;
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return document.RootElement.TryGetProperty("messages", out var messages) ? messages.GetInt32() : 0;
@@ -166,16 +207,7 @@ public sealed class ReliabilityHost : IAsyncDisposable
             }
 
         await Services.DisposeAsync();
-        try
-        {
-            await _management.DeleteAsync($"/api/vhosts/{_escapedVhost}");
-        }
-        catch
-        {
-            // The container is removed at the end of the run anyway.
-        }
-
-        _management.Dispose();
+        if (_ownsEnvironment) await _environment.DisposeAsync();
     }
 
     // Collects the errors the library logs (not the ones EF Core logs about commands the library expects to fail).

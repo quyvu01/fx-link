@@ -37,6 +37,13 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\FxLink.IntegrationTests.Contracts\FxLink.IntegrationTests.Contracts.csproj"/>
+        <!-- Built so the tests can start it as a process, but not referenced: it runs with its own dependencies. -->
+        <ProjectReference Include="..\FxLink.IntegrationTests.CrashHost\FxLink.IntegrationTests.CrashHost.csproj"
+                          ReferenceOutputAssembly="false"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\..\src\FxLink\FxLink.csproj"/>
         <ProjectReference Include="..\..\src\FxLink.RabbitMq\FxLink.RabbitMq.csproj"/>
         <ProjectReference Include="..\..\src\FxLink.Nats\FxLink.Nats.csproj"/>
