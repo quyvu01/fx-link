@@ -14,10 +14,10 @@ public class NatsJobTwoInstancesTests
 {
     private static async Task RunAsync(Func<FxLink.Abstractions.IPublisher, TwoInstanceJobs.Recorder, Task> body)
     {
-        await LocalBrokers.RequireAsync("localhost", 4222, "NATS JetStream");
+        await NatsBroker.EnsureAsync();
 
         var name = $"fxlinktwo{Guid.NewGuid():N}";
-        await using var connection = new NatsConnection(new NatsOpts { Url = "nats://localhost:4222" });
+        await using var connection = new NatsConnection(new NatsOpts { Url = NatsBroker.Url });
         var jetStream = new NatsJSContext(connection);
         try
         {
@@ -25,7 +25,7 @@ public class NatsJobTwoInstancesTests
             {
                 o.AddNats(c =>
                 {
-                    c.Server("nats://localhost:4222");
+                    c.Server(NatsBroker.Url);
                     c.StreamName(name);
                     c.SubjectPrefix(name);
                     c.MaxAckPending(1); // the in-memory repository takes no locks

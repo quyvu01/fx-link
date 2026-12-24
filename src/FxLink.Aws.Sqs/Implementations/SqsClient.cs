@@ -22,7 +22,7 @@ internal sealed class SqsClient(
     IMessageKeys messageKeys,
     IServiceProvider serviceProvider,
     ISqsConfiguration sqsConfiguration)
-    : IMessageBrokerConnector, ISqsClient
+    : IMessageBrokerConnector, ISqsClient, IBrokerFailureClassifier
 {
     private readonly ILogger<SqsClient> _logger = serviceProvider.GetRequiredService<ILogger<SqsClient>>();
 
@@ -33,6 +33,8 @@ internal sealed class SqsClient(
         serviceProvider.GetRequiredService<IInMemoryResponseSetter>();
 
     private readonly ReadySignal _ready = new();
+
+    public bool IsBrokerUnavailable(Exception exception) => SqsFailures.IsBrokerUnavailable(exception);
 
     // Populated by StartAsync, read by PublishAsync/the poll loop below — one SNS topic per
     // message type is the fan-out point (mirrors RabbitMq's fanout exchange), one SQS queue per

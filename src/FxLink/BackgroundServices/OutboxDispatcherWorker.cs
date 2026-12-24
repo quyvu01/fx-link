@@ -172,6 +172,15 @@ internal sealed class OutboxDispatcherWorker(
             // Several different messages failing one after another with nothing sent in between is the broker (or
             // the network to it) being gone, not each message being at fault. Counting those as attempts would
             // dead-letter, for good, everything that was committed during the outage.
+            if (serviceProvider.GetService<IMessageBrokerConnector>() is IBrokerFailureClassifier classifier &&
+                classifier.IsBrokerUnavailable(ex))
+            {
+                logger.LogWarning(ex,
+                    "Sending outbox message {MessageId} failed because the broker is unavailable, not counting an attempt",
+                    message.Id);
+                return false;
+            }
+
             if (failures.Failed(message.Id))
             {
                 logger.LogWarning(ex,

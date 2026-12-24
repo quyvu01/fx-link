@@ -11,11 +11,11 @@ outage, restart or long-poll does). They run in CI on every target framework (th
 |---|---|---|
 | RabbitMQ | The tests start it (Testcontainers, image `masstransit/rabbitmq`, with the delayed-message plugin) | One container for the whole run, random ports, removed at exit. `Support/RabbitMqBroker.cs` |
 | PostgreSQL | The tests start it (Testcontainers, `postgres:16-alpine`) | One container, and a new database per test. `Support/PostgresDatabase.cs` |
-| NATS JetStream | Must already run on `localhost:4222` (`-js`) | Not in CI yet |
+| NATS JetStream | The tests start it (Testcontainers, `nats:2.12-alpine` with `-js`; 2.12 is the first with message scheduling) | One container for the run. `Support/NatsBroker.cs`, override with `FXLINK_NATS_HOST` and `FXLINK_NATS_PORT` |
 | SQS/SNS | A LocalStack must already run on `localhost:4567` | Not in CI yet. Command below |
 | Azure Service Bus | No test here, there is no working local emulator | |
 
-All you need for RabbitMQ and PostgreSQL is a running Docker. To use servers that already exist (a CI service
+All you need for RabbitMQ, NATS and PostgreSQL is a running Docker. To use servers that already exist (a CI service
 container, a shared database) set `FXLINK_RABBITMQ_HOST` (with `FXLINK_RABBITMQ_AMQP_PORT` and
 `FXLINK_RABBITMQ_MANAGEMENT_PORT`) or `FXLINK_POSTGRES_CONNECTION`; nothing is started then.
 
@@ -26,7 +26,7 @@ Tests carry a `Broker` trait (`RabbitMq`, `Nats`, `Sqs`) or a `Database` trait (
 ```bash
 dotnet test tests/FxLink.IntegrationTests -f net11.0 --filter "Broker=RabbitMq"
 dotnet test tests/FxLink.IntegrationTests -f net11.0 --filter "Database=Postgres"
-dotnet test tests/FxLink.IntegrationTests -f net11.0 --filter "Broker!=Nats&Broker!=Sqs"   # what CI runs
+dotnet test tests/FxLink.IntegrationTests -f net11.0 --filter "Broker!=Sqs&Category!=Load"   # what CI runs
 ```
 
 Recreate the LocalStack container for the SQS tests if it is missing (SNS needs `SQS_ENDPOINT_STRATEGY=path` and
@@ -55,7 +55,7 @@ database, every hosted service running) and checks a promise the library makes. 
 | Inbox: a message delivered more than once, or again after a restart, is handled once | `InboxReliabilityTests` |
 | Chaos: two instances dispatching one outbox send every message exactly once | `ChaosReliabilityTests` |
 | Chaos: a process killed while dispatching loses nothing; another instance sends the rest after the lease expires | `ChaosReliabilityTests` (starts `FxLink.IntegrationTests.CrashHost` as a child process and kills it) |
-| Chaos: a message committed while the broker is unreachable is sent when it comes back | `ChaosReliabilityTests` (regression: a short outage used to dead-letter the messages for good) |
+| Chaos: a message committed while the broker is unreachable is sent when it comes back, even a single one (RabbitMQ and NATS) | `ChaosReliabilityTests`, `NatsOutageTests` (regression: a short outage used to dead-letter the messages for good) |
 | Retry: a failing consumer is tried again after its waits, and a message that cannot succeed is dead-lettered once | `RetryReliabilityTests` |
 
 ## Load tests (`Category=Load`)

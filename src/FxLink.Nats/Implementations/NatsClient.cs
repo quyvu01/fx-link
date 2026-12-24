@@ -25,7 +25,7 @@ internal sealed class NatsClient(
     IMessageKeys messageKeys,
     IServiceProvider serviceProvider,
     INatsConfiguration natsConfiguration)
-    : IMessageBrokerConnector, INatsMessagingClient
+    : IMessageBrokerConnector, INatsMessagingClient, IBrokerAvailability
 {
     private const string MessageTypeHeader = "MessageType";
     private const string ReplyToHeader = "ReplyTo";
@@ -39,6 +39,9 @@ internal sealed class NatsClient(
         serviceProvider.GetRequiredService<IInMemoryResponseSetter>();
 
     private readonly ReadySignal _ready = new();
+
+    // The client reconnects by itself; until it has, the outbox waits instead of counting failed sends.
+    public bool IsAvailable => natsConnection.Connection.ConnectionState == NatsConnectionState.Open;
 
     // This instance's own consumers (see IInstanceConsumer), removed in StopAsync.
     private readonly ConcurrentDictionary<string, bool> _instanceConsumers = new();

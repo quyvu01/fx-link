@@ -27,7 +27,7 @@ public class NatsLifecycleTests
             opts.AddMessageDefinitionsFromAssemblies(typeof(EchoConsumer).Assembly);
             opts.AddNats(c =>
             {
-                c.Server("nats://localhost:4222");
+                c.Server(NatsBroker.Url);
                 c.StreamName(streamName);
                 c.SubjectPrefix(streamName.ToLowerInvariant());
             });
@@ -72,7 +72,7 @@ public class NatsLifecycleTests
     [Fact]
     public async Task A_server_can_be_stopped_and_started_again_several_times()
     {
-        await LocalBrokers.RequireAsync("localhost", 4222, "NATS JetStream");
+        await NatsBroker.EnsureAsync();
 
         var streamName = $"FXLINK_IT_{Guid.NewGuid():N}".ToUpperInvariant()[..20];
         await using var provider = BuildProvider(streamName);

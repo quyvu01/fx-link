@@ -46,7 +46,7 @@ public class NatsReceiveEndpointTests
     [Fact]
     public async Task The_endpoint_names_the_durable_and_the_idle_time_is_its_inactive_threshold()
     {
-        await LocalBrokers.RequireAsync("localhost", 4222, "NATS JetStream");
+        await NatsBroker.EnsureAsync();
 
         var stream = $"FxLinkEndpoint{Guid.NewGuid():N}";
         var services = new ServiceCollection();
@@ -55,7 +55,7 @@ public class NatsReceiveEndpointTests
         {
             opts.AddNats(c =>
             {
-                c.Server("nats://localhost:4222");
+                c.Server(NatsBroker.Url);
                 c.StreamName(stream);
                 c.SubjectPrefix(stream.ToLowerInvariant());
             });
@@ -65,7 +65,7 @@ public class NatsReceiveEndpointTests
             opts.AddConsumerDefinition<TemporaryDefinition>();
         });
         await using var provider = services.BuildServiceProvider();
-        await using var nats = new NatsConnection(new NatsOpts { Url = "nats://localhost:4222" });
+        await using var nats = new NatsConnection(new NatsOpts { Url = NatsBroker.Url });
         var js = new NatsJSContext(nats);
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();
 

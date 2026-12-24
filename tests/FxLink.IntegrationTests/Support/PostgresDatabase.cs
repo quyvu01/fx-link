@@ -21,7 +21,7 @@ public static class PostgresDatabase
         await using var command = connection.CreateCommand();
         command.CommandText = $"CREATE DATABASE \"{name}\"";
         await command.ExecuteNonQueryAsync();
-        return new Npgsql.NpgsqlConnectionStringBuilder(server) { Database = name, MaxPoolSize = 60 }.ConnectionString;
+        return new Npgsql.NpgsqlConnectionStringBuilder(server) { Database = name, MaxPoolSize = 50, ConnectionIdleLifetime = 5, ConnectionPruningInterval = 2 }.ConnectionString;
     }
 
     private static async Task<string> StartAsync()
@@ -29,10 +29,13 @@ public static class PostgresDatabase
         if (Environment.GetEnvironmentVariable("FXLINK_POSTGRES_CONNECTION") is { Length: > 0 } external)
             return external;
 
-        var builder = new PostgreSqlBuilder("postgres:16-alpine");
+        // Every test has a database, and so a connection pool, of its own, and tests run side by side: the default of 100
+        // connections is used up by the idle ones of tests that have already finished.
+        var commands = new List<string> { "-c", "max_connections=500" };
         // Load tests can ask for commits that do not wait for the disk, to see what the library costs apart from it.
         if (Environment.GetEnvironmentVariable("FXLINK_POSTGRES_ASYNC_COMMIT") == "1")
-            builder = builder.WithCommand("-c", "synchronous_commit=off");
+            commands.AddRange(["-c", "synchronous_commit=off"]);
+        var builder = new PostgreSqlBuilder("postgres:16-alpine").WithCommand(commands.ToArray());
         var container = builder.Build();
         ProcessLifetime.Dispose(container);
         await container.StartAsync();

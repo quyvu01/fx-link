@@ -83,15 +83,15 @@ jobs:
             11.0.x
       - name: Restore dependencies
         run: dotnet restore tests/FxLink.IntegrationTests/FxLink.IntegrationTests.csproj
-      # The tests start RabbitMQ and PostgreSQL themselves (Testcontainers), so the runner only needs Docker. A broker
-      # that cannot be started fails the run; nothing is skipped. NATS and SQS keep their own tests, which are not run
-      # here until those transports get the same treatment. The load tests (Category=Load) take minutes and
-      # are run by nightly.yml instead.
+      # The tests start RabbitMQ, NATS and PostgreSQL themselves (Testcontainers), so the runner only needs Docker. A
+      # broker that cannot be started fails the run; nothing is skipped. The SQS tests need a LocalStack with a fixed port
+      # and are not run here until they get the same treatment. The load tests (Category=Load) take minutes and are run by
+      # nightly.yml instead.
       - name: Test
         run: >
           dotnet test tests/FxLink.IntegrationTests/FxLink.IntegrationTests.csproj
           --no-restore -c Release -f ${{ matrix.framework }}
-          --filter "Broker!=Nats&Broker!=Sqs&Category!=Load"
+          --filter "Broker!=Sqs&Category!=Load"
 
   calc-version:
     name: Calculate Version

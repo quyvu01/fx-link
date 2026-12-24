@@ -18,7 +18,7 @@ internal sealed class ServiceBusTransportClient(
     ServiceBusProvisioner provisioner,
     IServiceProvider serviceProvider,
     IServiceBusConfiguration configuration)
-    : IMessageBrokerConnector, IServiceBusMessagingClient
+    : IMessageBrokerConnector, IServiceBusMessagingClient, IBrokerFailureClassifier
 {
     private readonly ILogger<ServiceBusTransportClient> _logger =
         serviceProvider.GetService<ILogger<ServiceBusTransportClient>>();
@@ -29,6 +29,8 @@ internal sealed class ServiceBusTransportClient(
     private readonly ConcurrentDictionary<string, ServiceBusSender> _senders = new();
     private readonly ConcurrentDictionary<(Type MessageType, string Destination), string> _topicNamesByMessageType = new();
     private readonly ReadySignal _ready = new();
+
+    public bool IsBrokerUnavailable(Exception exception) => ServiceBusFailures.IsBrokerUnavailable(exception);
     private readonly ConcurrentDictionary<string, bool> _knownTopics = new();
 
     private int _fatalErrors;

@@ -18,7 +18,7 @@ namespace FxLink.IntegrationTests.Transports;
 [Trait("Broker", "Nats")]
 public class NatsRequeueOnFailureTests
 {
-    private const string NatsUrl = "nats://localhost:4222";
+    private static string NatsUrl => NatsBroker.Url;
 
     private static ServiceProvider BuildProvider(string streamName, Action<INatsConfigurator> configure)
     {
@@ -44,7 +44,7 @@ public class NatsRequeueOnFailureTests
     private static async Task RunAsync(Action<INatsConfigurator> configure,
         Func<Guid, Func<Task<long>>, Task> assert)
     {
-        await LocalBrokers.RequireAsync("localhost", 4222, "NATS JetStream");
+        await NatsBroker.EnsureAsync();
 
         var streamName = $"FXLINK_RQ_{Guid.NewGuid():N}".ToUpperInvariant()[..20];
         await using var nats = new NatsConnection(new NatsOpts { Url = NatsUrl });

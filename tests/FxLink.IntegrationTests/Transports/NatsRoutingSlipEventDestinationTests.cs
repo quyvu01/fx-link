@@ -60,7 +60,7 @@ public class NatsRoutingSlipEventDestinationTests
         {
             opts.AddNats(c =>
             {
-                c.Server("nats://localhost:4222");
+                c.Server(NatsBroker.Url);
                 c.StreamName(streamName);
                 c.SubjectPrefix(streamName.ToLowerInvariant());
             });
@@ -74,7 +74,7 @@ public class NatsRoutingSlipEventDestinationTests
     [Fact]
     public async Task Every_consumer_of_the_events_receives_the_events_of_every_subscribed_slip()
     {
-        await LocalBrokers.RequireAsync("localhost", 4222, "NATS JetStream");
+        await NatsBroker.EnsureAsync();
 
         await using var provider = BuildProvider($"FxLinkEvt{Guid.NewGuid():N}");
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

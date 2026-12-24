@@ -99,8 +99,17 @@ public class OutboxDispatcherWorkerTests
         public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
+    // A broker that recognises the exception FlakyConnector throws as an outage.
+    private sealed class ClassifyingBroker : IMessageBrokerConnector, IBrokerFailureClassifier
+    {
+        public bool IsBrokerUnavailable(Exception exception) => exception is InvalidOperationException;
+        public Task StartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task ReadyAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
     private static (OutboxDispatcherWorker Worker, InMemoryOutboxStore Outbox, FlakyConnector<Payload> Connector)
-        BuildFlaky(OutboxDispatcherOptions options, SwitchableBroker broker = null)
+        BuildFlaky(OutboxDispatcherOptions options, IMessageBrokerConnector broker = null)
     {
         var leaseStore = new InMemoryPartitionLeaseStore();
         var outboxStore = new InMemoryOutboxStore(leaseStore);
@@ -111,7 +120,7 @@ public class OutboxDispatcherWorkerTests
         services.AddSingleton<IOutboxStore>(outboxStore);
         services.AddSingleton<IPartitionLeaseStore>(leaseStore);
         services.AddSingleton<IClientConnector<Payload>>(connector);
-        if (broker is not null) services.AddSingleton<IMessageBrokerConnector>(broker);
+        if (broker is not null) services.AddSingleton(broker);
         services.AddTransient(typeof(PublisherPipelineBehaviorOrchestrator<>));
         services.AddSingleton(typeof(OutboxTypedRowSender<>));
         services.AddSingleton<OutboxRowSender>();
@@ -349,6 +358,31 @@ public class OutboxDispatcherWorkerTests
 
             connector.Fail = false;
             await WaitUntilAsync(() => connector.Sent == 5, TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task A_failure_the_broker_recognises_as_an_outage_is_never_dead_lettered_even_for_one_message()
+    {
+        var options = FastOptions;
+        options.MaxAttemptsBeforeDeadLetter = 2;
+        var (worker, outbox, connector) = BuildFlaky(options, new ClassifyingBroker());
+        connector.Fail = true;
+        var partition = Guid.NewGuid();
+        await outbox.EnqueueAsync(RowFor(new Payload("alone"), partition));
+
+        await worker.StartAsync(CancellationToken.None);
+        try
+        {
+            await Task.Delay(500); // far more ticks than MaxAttemptsBeforeDeadLetter
+            (await PendingAsync(outbox, [partition])).ShouldBe(1);
+
+            connector.Fail = false;
+            await WaitUntilAsync(() => connector.Sent == 1, TimeSpan.FromSeconds(5));
         }
         finally
         {

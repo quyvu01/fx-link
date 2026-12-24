@@ -174,6 +174,31 @@ public class ChaosReliabilityTests
             TimeSpan.FromSeconds(30));
     }
 
+    // One message in the whole outbox cannot be told from a message that is wrong by looking at the failures alone, so
+    // only the connection state keeps it: it has to survive many more failed polls than MaxAttemptsBeforeDeadLetter.
+    [Fact]
+    public async Task A_single_message_committed_while_the_broker_is_unreachable_is_not_dead_lettered()
+    {
+        var delivered = new Delivered();
+        await using var environment = await ReliabilityEnvironment.CreateAsync();
+        await using var receiver = await StartReceiverAsync(environment, delivered);
+        await receiver.QueueOfAsync(typeof(CrashOrderCollector));
+
+        await using var proxy = new BrokerProxy(RabbitMqBroker.Host, RabbitMqBroker.AmqpPort, FreePort());
+        await proxy.StartAsync();
+        await using var sender = await StartSenderAsync(environment, "127.0.0.1", proxy.ListenPort);
+
+        proxy.Cut();
+        await Task.Delay(500); // the client notices the connection is gone
+        var during = await CommitOrdersAsync(sender, 1);
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        delivered.Distinct.ShouldBe(0);
+        proxy.Restore();
+
+        await Polling.WaitUntilAsync(() => delivered.Distinct >= 1, TimeSpan.FromSeconds(60));
+        delivered.Orders.Distinct().ShouldBe(during);
+    }
+
     [Fact]
     public async Task A_process_killed_in_the_middle_of_dispatching_loses_nothing()
     {
