@@ -1,6 +1,6 @@
 using FxLink.Abstractions;
 using FxLink.Aws.Sqs.Abstractions;
-using FxLink.Aws.Sqs.BackgroundServices;
+using FxLink.Supervision;
 using FxLink.Aws.Sqs.Implementations;
 using FxLink.Aws.Sqs.Registries;
 using FxLink.Registries;
@@ -32,7 +32,7 @@ public static class DependencyExtensions
             services.AddSingleton(typeof(IClientConnector<>), typeof(SqsClientConnector<>));
             // Request/response (IRequester<>) isn't implemented yet for this transport — see
             // SqsClientConnector<TMessage>.SendAsync's NotSupportedException guard.
-            services.AddHostedService<SqsSupervisorWorker>();
+            services.AddHostedService<ConnectorSupervisorWorker>();
         }
 
         /// <summary>

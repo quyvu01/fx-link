@@ -18,7 +18,7 @@ internal sealed class ServiceBusTransportClient(
     ServiceBusProvisioner provisioner,
     IServiceProvider serviceProvider,
     IServiceBusConfiguration configuration)
-    : IMessageBrokerConnector, IServiceBusMessagingClient, IBrokerFailureClassifier
+    : IMessageBrokerConnector, IServiceBusMessagingClient
 {
     private readonly ILogger<ServiceBusTransportClient> _logger =
         serviceProvider.GetService<ILogger<ServiceBusTransportClient>>();
@@ -30,7 +30,11 @@ internal sealed class ServiceBusTransportClient(
     private readonly ConcurrentDictionary<(Type MessageType, string Destination), string> _topicNamesByMessageType = new();
     private readonly ReadySignal _ready = new();
 
-    public bool IsBrokerUnavailable(Exception exception) => ServiceBusFailures.IsBrokerUnavailable(exception);
+
+    // Told what each call to Service Bus came to, so the outbox waits through an outage instead of counting failed
+    // sends against its messages. Null when the host registered none.
+    private readonly IBrokerConnectionMonitor _monitor = serviceProvider.GetService<IBrokerConnectionMonitor>();
+
     private readonly ConcurrentDictionary<string, bool> _knownTopics = new();
 
     private int _fatalErrors;
@@ -147,6 +151,8 @@ internal sealed class ServiceBusTransportClient(
             Reason: ServiceBusFailureReason.MessagingEntityNotFound or ServiceBusFailureReason.MessagingEntityDisabled
         } or UnauthorizedAccessException;
 
+        if (ServiceBusFailures.IsBrokerUnavailable(args.Exception)) _monitor?.ReportDisconnected(args.Exception);
+
         if (!fatal)
         {
             _logger?.LogWarning(args.Exception, "Service Bus processor error ({Source}) on {Entity}",
@@ -209,6 +215,7 @@ internal sealed class ServiceBusTransportClient(
                 // even if the host is shutting down, or it's redelivered on restart.
                 await args.CompleteMessageAsync(args.Message, CancellationToken.None);
             Interlocked.Exchange(ref _fatalErrors, 0);
+            _monitor?.ReportConnected();
         }
         catch (Exception ex)
         {
@@ -279,7 +286,8 @@ internal sealed class ServiceBusTransportClient(
         if (options.TargetSubscription is { Length: > 0 } target)
             message.ApplicationProperties[ServiceBusConstants.TargetProperty] = target;
 
-        await GetSender(topic).SendMessageAsync(message, token);
+        await _monitor.RunAsync(() => GetSender(topic).SendMessageAsync(message, token),
+            ServiceBusFailures.IsBrokerUnavailable);
     }
 
     public async Task PublishReplyAsync(string replyQueue, string sessionId, string messageBody,
@@ -293,19 +301,21 @@ internal sealed class ServiceBusTransportClient(
                 [ServiceBusConstants.MessageTypeProperty] = messageTypeName
             }
         };
-        await GetSender(replyQueue).SendMessageAsync(message, token);
+        await _monitor.RunAsync(() => GetSender(replyQueue).SendMessageAsync(message, token),
+            ServiceBusFailures.IsBrokerUnavailable);
     }
 
-    public async Task<bool> HasSubscriptionsAsync(string topic, CancellationToken token = default)
-    {
-        await foreach (var _ in connection.Administration.GetSubscriptionsAsync(topic, token)) return true;
-        return false;
-    }
+    public Task<bool> HasSubscriptionsAsync(string topic, CancellationToken token = default) =>
+        _monitor.RunAsync(async () =>
+        {
+            await foreach (var _ in connection.Administration.GetSubscriptionsAsync(topic, token)) return true;
+            return false;
+        }, ServiceBusFailures.IsBrokerUnavailable);
 
     public async ValueTask EnsureTopicAsync(string topic, CancellationToken token = default)
     {
         if (!configuration.AutoProvision || _knownTopics.ContainsKey(topic)) return;
-        await provisioner.EnsureTopicAsync(topic, token);
+        await _monitor.RunAsync(() => provisioner.EnsureTopicAsync(topic, token), ServiceBusFailures.IsBrokerUnavailable);
         _knownTopics.TryAdd(topic, true);
     }
 

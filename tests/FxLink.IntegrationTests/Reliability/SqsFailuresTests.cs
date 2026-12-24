@@ -20,13 +20,14 @@ public class SqsFailuresTests
     [InlineData(HttpStatusCode.TooManyRequests, null)]
     [InlineData(HttpStatusCode.BadRequest, "ThrottlingException")]
     [InlineData(HttpStatusCode.BadRequest, "RequestThrottled")]
-    public void A_failing_or_throttling_service_is_an_outage(HttpStatusCode status, string code) =>
+    [InlineData(HttpStatusCode.BadRequest, "AWS.SimpleQueueService.NonExistentQueue")]
+    [InlineData(HttpStatusCode.NotFound, "NotFound")]
+    public void A_failing_throttling_or_missing_queue_or_topic_is_an_outage(HttpStatusCode status, string code) =>
         SqsFailures.IsBrokerUnavailable(Service(status, code)).ShouldBeTrue();
 
     [Theory]
     [InlineData(HttpStatusCode.BadRequest, "InvalidParameterValue")]
     [InlineData(HttpStatusCode.Forbidden, "AccessDenied")]
-    [InlineData(HttpStatusCode.BadRequest, "AWS.SimpleQueueService.NonExistentQueue")]
     public void A_request_the_service_refused_is_not_an_outage(HttpStatusCode status, string code) =>
         SqsFailures.IsBrokerUnavailable(Service(status, code)).ShouldBeFalse();
 

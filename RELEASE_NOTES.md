@@ -49,12 +49,18 @@ against 4.1.0. Everything else is additive.
   partition now has a scope of its own.
 - **Outbox and a broker outage:** the dispatcher counted a send that failed because the broker was unreachable as an
   attempt at the message, and after `MaxAttemptsBeforeDeadLetter` (5) dead-lettered it for good, so a broker gone for a
-  few seconds (about 10 with the default poll) lost everything committed meanwhile. Now the dispatcher waits while the
-  broker is unavailable (`IBrokerAvailability`, implemented for RabbitMQ and NATS from the state of their connection),
-  counts no attempt for a failure the transport recognises as an outage (`IBrokerFailureClassifier`, implemented for SQS
-  and Azure Service Bus, which have no connection to read), counts no attempt when several different messages fail in a
-  row with nothing sent in between, and cancels a send that takes longer than the new
-  `SendTimeout` (30 seconds by default). One message that keeps failing on its own is still dead-lettered.
+  few seconds (about 10 with the default poll) lost everything committed meanwhile. Now one place, the new
+  `IBrokerConnectionMonitor` (state: `Unknown`, `Connected`, `Disconnected`), knows whether the broker can be reached.
+  The supervisor reports a connector that has faulted, and every transport reports what it learns from its own events
+  (RabbitMQ and NATS connection events) and from every send and receive it makes (all four). A send that fails because
+  the broker cannot be reached, or because the topic or queue it needs is missing or disabled, is raised by every
+  transport as one exception type, `BrokerUnavailableException` (the original is inside), and is kept without counting
+  an attempt, even when it is the only message waiting. While the monitor says `Disconnected` the dispatcher tries one
+  partition per tick as a probe, and sends everything again when it goes through. A send that takes longer than the new
+  `SendTimeout` (30 seconds by default) is cancelled and treated the same way. One message that keeps failing on its own
+  is still dead-lettered. `ServerSupervisor` gets a `Connection` property for the same state.
+- **Supervision:** the four transport supervisor workers were copies of each other; they are one
+  `ConnectorSupervisorWorker` now, and the supervisor can be given the monitor.
 - **Outbox ordering:** the messages one handler published together could be sent in another order than it published them
   (EF Core sorts the rows of one `SaveChanges` by key, and the outbox row ids were random inside a millisecond). The ids
   now increase in the order they are made.

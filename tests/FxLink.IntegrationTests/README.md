@@ -55,7 +55,7 @@ database, every hosted service running) and checks a promise the library makes. 
 | Inbox: a message delivered more than once, or again after a restart, is handled once | `InboxReliabilityTests` |
 | Chaos: two instances dispatching one outbox send every message exactly once | `ChaosReliabilityTests` |
 | Chaos: a process killed while dispatching loses nothing; another instance sends the rest after the lease expires | `ChaosReliabilityTests` (starts `FxLink.IntegrationTests.CrashHost` as a child process and kills it) |
-| Chaos: a message committed while the broker is unreachable is sent when it comes back, even a single one (RabbitMQ and NATS) | `ChaosReliabilityTests`, `NatsOutageTests` (regression: a short outage used to dead-letter the messages for good) |
+| Chaos: a message committed while the broker is unreachable is sent when it comes back, even a single one (RabbitMQ and NATS; SQS and Service Bus by the unit tests of what each transport recognises as an outage) | `ChaosReliabilityTests`, `NatsOutageTests` (regression: a short outage used to dead-letter the messages for good) |
 | Retry: a failing consumer is tried again after its waits, and a message that cannot succeed is dead-lettered once | `RetryReliabilityTests` |
 
 ## Load tests (`Category=Load`)

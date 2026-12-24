@@ -21,8 +21,7 @@ using RabbitMQ.Client.Exceptions;
 
 namespace FxLink.RabbitMq.Implementations;
 
-internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClient, IMessageBrokerConnector,
-    IBrokerAvailability
+internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClient, IMessageBrokerConnector
 {
     private readonly IRabbitMqConfiguration _rabbitMqConfiguration =
         serviceProvider.GetRequiredService<IRabbitMqConfiguration>();
@@ -39,11 +38,9 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
     private readonly ReadySignal _ready = new();
 
-    // False from the moment the connection drops until automatic recovery has restored it, so the outbox can wait
-    // for the broker instead of counting failed sends against its messages.
-    private volatile bool _connected;
-
-    public bool IsAvailable => _connected;
+    // Told when the connection drops and when it is back, so the outbox waits for the broker instead of counting
+    // failed sends against its messages. Null when the host registered none.
+    private readonly IBrokerConnectionMonitor _monitor = serviceProvider.GetService<IBrokerConnectionMonitor>();
 
     private IConnection _connection;
 
@@ -52,7 +49,14 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
     private Channel<IChannel> _channelPool;
 
-    public async Task PublishMessageAsync(MessagePublisher message, CancellationToken token = default)
+    // The connection being closed explains any failure of a call that needs it, whatever exception it surfaced as.
+    private bool IsBrokerUnavailable(Exception exception) =>
+        RabbitMqFailures.IsBrokerUnavailable(exception) || _connection is { IsOpen: false };
+
+    public Task PublishMessageAsync(MessagePublisher message, CancellationToken token = default) =>
+        _monitor.RunAsync(() => PublishCoreAsync(message, token), IsBrokerUnavailable);
+
+    private async Task PublishCoreAsync(MessagePublisher message, CancellationToken token)
     {
         var channel = await _channelPool.Reader.ReadAsync(token);
         try
@@ -94,12 +98,15 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
     // Publishing a message nobody consumes yet must not fail with NOT_FOUND (which also
     // closes the channel), so the publisher declares the exchange itself.
-    public async Task EnsureExchangeAsync(string exchangeName, CancellationToken token = default)
+    public Task EnsureExchangeAsync(string exchangeName, CancellationToken token = default) =>
+        _monitor.RunAsync(() => EnsureExchangeCoreAsync(exchangeName, token), IsBrokerUnavailable);
+
+    private async Task EnsureExchangeCoreAsync(string exchangeName, CancellationToken token)
     {
         if (_publishExchanges.ContainsKey(exchangeName)) return;
         try
         {
-            await DeclareExchangeAsync(exchangeName, token);
+            await DeclareExchangeCoreAsync(exchangeName, token);
         }
         catch (OperationInterruptedException ex) when (ex.ShutdownReason?.ReplyCode is 403 or 406)
         {
@@ -110,7 +117,10 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
         _publishExchanges.TryAdd(exchangeName, true);
     }
 
-    public async Task DeclareExchangeAsync(string exchangeName, CancellationToken token = default)
+    public Task DeclareExchangeAsync(string exchangeName, CancellationToken token = default) =>
+        _monitor.RunAsync(() => DeclareExchangeCoreAsync(exchangeName, token), IsBrokerUnavailable);
+
+    private async Task DeclareExchangeCoreAsync(string exchangeName, CancellationToken token)
     {
         // Short-lived scratch channel, same reasoning as the consumer-side declares in StartAsync:
         // a declare failure here must not risk taking down a pooled publish channel.
@@ -144,7 +154,6 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
         _ready.Reset();
-        _connected = false;
         _publishExchanges.Clear();
         var userName = _rabbitMqConfiguration.RabbitMqUserName;
         var password = _rabbitMqConfiguration.RabbitMqPassword;
@@ -169,14 +178,17 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
         // Task.Delay wait at the bottom of this method).
         _connection.ConnectionShutdownAsync += (_, args) =>
         {
-            _connected = false;
+            // Closing the connection on purpose (StopAsync) is no outage.
+            if (args.Initiator != ShutdownInitiator.Application)
+                _monitor?.ReportDisconnected(args.Exception ??
+                                             new BrokerUnreachableException(new IOException(args.ReplyText)));
             _logger.LogWarning("RabbitMQ connection shut down (ReplyText={ReplyText}); " +
                                "AutomaticRecoveryEnabled will attempt to reconnect.", args.ReplyText);
             return Task.CompletedTask;
         };
         _connection.RecoverySucceededAsync += (_, _) =>
         {
-            _connected = true;
+            _monitor?.ReportConnected();
             _publishExchanges.Clear(); // non-durable exchanges do not survive a broker restart
             _logger.LogInformation("RabbitMQ connection recovered successfully.");
             return Task.CompletedTask;
@@ -448,7 +460,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
             });
         await Task.WhenAll(tasks);
         // Only now: the publish channels exist and every queue is bound, so nothing published is unroutable.
-        _connected = true;
+        _monitor?.ReportConnected();
         _ready.Set();
         // Run until StopAsync/host shutdown cancels this token. Deliberately not tied to
         // ConnectionShutdownAsync — see the handler registered above for why.

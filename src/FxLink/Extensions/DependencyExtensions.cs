@@ -5,6 +5,7 @@ using FxLink.InternalPipelineBehaviors;
 using FxLink.PipelineBehaviors;
 using FxLink.Registries;
 using FxLink.Registries.Implementations;
+using FxLink.Supervision;
 using FxLink.Wrappers;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -37,6 +38,7 @@ public static class DependencyExtensions
         services.AddTransient(typeof(PublisherPipelineBehaviorOrchestrator<>));
         services.AddTransient(typeof(ConsumerPipelineBehaviorOrchestrator<>));
         services.AddSingleton(configurator.SupervisorOptions);
+        services.AddSingleton<IBrokerConnectionMonitor, BrokerConnectionMonitor>();
         
         services.AddSingleton<InMemoryResponseProcessor>();
         services.AddSingleton<IInMemoryResponseSetter>(sp => sp.GetRequiredService<InMemoryResponseProcessor>());

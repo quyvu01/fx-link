@@ -1,6 +1,6 @@
 using FxLink.Abstractions;
 using FxLink.RabbitMq.Abstractions;
-using FxLink.RabbitMq.BackgroundServices;
+using FxLink.Supervision;
 using FxLink.RabbitMq.Implementations;
 using FxLink.RabbitMq.Registries;
 using FxLink.Registries;
@@ -28,7 +28,7 @@ public static class DependencyExtensions
             // shadowed by AddFxLink's own later registration anyway. IWireResultDispatcher<>'s
             // implementation moved to core (FxLink.Implementations.WireResultDispatcher<>) and is
             // now registered by AddFxLink too, since its logic never depended on RabbitMq at all.
-            services.AddHostedService<RabbitMqSupervisorWorker>();
+            services.AddHostedService<ConnectorSupervisorWorker>();
         }
 
         /// <summary>

@@ -25,7 +25,7 @@ internal sealed class NatsClient(
     IMessageKeys messageKeys,
     IServiceProvider serviceProvider,
     INatsConfiguration natsConfiguration)
-    : IMessageBrokerConnector, INatsMessagingClient, IBrokerAvailability
+    : IMessageBrokerConnector, INatsMessagingClient
 {
     private const string MessageTypeHeader = "MessageType";
     private const string ReplyToHeader = "ReplyTo";
@@ -40,8 +40,18 @@ internal sealed class NatsClient(
 
     private readonly ReadySignal _ready = new();
 
-    // The client reconnects by itself; until it has, the outbox waits instead of counting failed sends.
-    public bool IsAvailable => natsConnection.Connection.ConnectionState == NatsConnectionState.Open;
+    // The client reconnects by itself and tells the monitor when it has lost the server and when it is back, so the
+    // outbox waits instead of counting failed sends. Null when the host registered none.
+    private readonly IBrokerConnectionMonitor _monitor = serviceProvider.GetService<IBrokerConnectionMonitor>();
+
+    // A send while the connection is down would wait for the client to reconnect and so never fail; failing at once
+    // lets the caller keep the message and try later.
+    private Task SendAsync(Func<Task> send) => _monitor.RunAsync(async () =>
+    {
+        if (natsConnection.Connection.ConnectionState != NatsConnectionState.Open)
+            throw new NatsConnectionFailedException("The NATS connection is not open");
+        await send();
+    }, NatsFailures.IsBrokerUnavailable);
 
     // This instance's own consumers (see IInstanceConsumer), removed in StopAsync.
     private readonly ConcurrentDictionary<string, bool> _instanceConsumers = new();
@@ -179,6 +189,8 @@ internal sealed class NatsClient(
             }
             catch (Exception ex)
             {
+                if (NatsFailures.IsBrokerUnavailable(ex)) _monitor?.ReportDisconnected(ex);
+
                 // The bodies run until something breaks, so a failure after a long healthy stretch
                 // is a fresh incident, not the next in a streak — without this, unrelated blips
                 // weeks apart would add up to the threshold.
@@ -215,11 +227,13 @@ internal sealed class NatsClient(
         natsConnection.Connection.ConnectionDisconnected += (_, _) =>
         {
             _logger?.LogWarning("NATS connection lost; the client will reconnect automatically");
+            _monitor?.ReportDisconnected(new NatsConnectionFailedException("The NATS connection was lost"));
             return default;
         };
         natsConnection.Connection.ConnectionOpened += (_, _) =>
         {
             _logger?.LogInformation("NATS connection established");
+            _monitor?.ReportConnected();
             return default;
         };
     }
@@ -384,6 +398,7 @@ internal sealed class NatsClient(
             serializer: NatsUtf8PrimitivesSerializer<string>.Default, cancellationToken: token);
         // The round trip makes sure the server has the subscription before a request can ask for a reply on it.
         await natsConnection.Connection.PingAsync(token);
+        _monitor?.ReportConnected();
         _ready.Set();
 
         await foreach (var message in subscription.Msgs.ReadAllAsync(token))
@@ -485,8 +500,12 @@ internal sealed class NatsClient(
         }
     }
 
-    public async Task PublishAsync(string subject, string messageBody, string messageTypeName, Guid? messageId = null,
-        string replyTo = null, CancellationToken token = default)
+    public Task PublishAsync(string subject, string messageBody, string messageTypeName, Guid? messageId = null,
+        string replyTo = null, CancellationToken token = default) =>
+        SendAsync(() => PublishCoreAsync(subject, messageBody, messageTypeName, messageId, replyTo, token));
+
+    private async Task PublishCoreAsync(string subject, string messageBody, string messageTypeName, Guid? messageId,
+        string replyTo, CancellationToken token)
     {
         var headers = new NatsHeaders
         {
@@ -502,7 +521,10 @@ internal sealed class NatsClient(
         ack.EnsureSuccess();
     }
 
-    public async Task<bool> HasConsumerForAsync(string subject, CancellationToken token = default)
+    public Task<bool> HasConsumerForAsync(string subject, CancellationToken token = default) =>
+        _monitor.RunAsync(() => HasConsumerForCoreAsync(subject, token), NatsFailures.IsBrokerUnavailable);
+
+    private async Task<bool> HasConsumerForCoreAsync(string subject, CancellationToken token)
     {
         await foreach (var consumer in natsConnection.JetStream.ListConsumersAsync(natsConfiguration.StreamName, token))
         {
@@ -513,8 +535,12 @@ internal sealed class NatsClient(
         return false;
     }
 
-    public async Task PublishScheduledAsync(string targetSubject, string messageBody, string messageTypeName,
-        TimeSpan delay, CancellationToken token = default)
+    public Task PublishScheduledAsync(string targetSubject, string messageBody, string messageTypeName,
+        TimeSpan delay, CancellationToken token = default) =>
+        SendAsync(() => PublishScheduledCoreAsync(targetSubject, messageBody, messageTypeName, delay, token));
+
+    private async Task PublishScheduledCoreAsync(string targetSubject, string messageBody, string messageTypeName,
+        TimeSpan delay, CancellationToken token)
     {
         if (!_supportsScheduling)
             throw new NotSupportedException(
@@ -535,11 +561,11 @@ internal sealed class NatsClient(
         ack.EnsureSuccess();
     }
 
-    public async Task PublishReplyAsync(string replySubject, string messageBody, string messageTypeName,
+    public Task PublishReplyAsync(string replySubject, string messageBody, string messageTypeName,
         CancellationToken token = default) =>
-        await natsConnection.Connection.PublishAsync(replySubject, messageBody,
+        SendAsync(async () => await natsConnection.Connection.PublishAsync(replySubject, messageBody,
             headers: new NatsHeaders { [MessageTypeHeader] = messageTypeName },
-            serializer: NatsUtf8PrimitivesSerializer<string>.Default, cancellationToken: token);
+            serializer: NatsUtf8PrimitivesSerializer<string>.Default, cancellationToken: token));
 
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {

@@ -1,6 +1,6 @@
 using FxLink.Abstractions;
 using FxLink.Nats.Abstractions;
-using FxLink.Nats.BackgroundServices;
+using FxLink.Supervision;
 using FxLink.Nats.Implementations;
 using FxLink.Nats.Registries;
 using FxLink.Registries;
@@ -25,7 +25,7 @@ public static class DependencyExtensions
             services.AddSingleton<IMessageBrokerConnector>(sp => sp.GetRequiredService<NatsClient>());
             services.AddSingleton<INatsMessagingClient>(sp => sp.GetRequiredService<NatsClient>());
             services.AddSingleton(typeof(IClientConnector<>), typeof(NatsClientConnector<>));
-            services.AddHostedService<NatsSupervisorWorker>();
+            services.AddHostedService<ConnectorSupervisorWorker>();
         }
 
         /// <summary>

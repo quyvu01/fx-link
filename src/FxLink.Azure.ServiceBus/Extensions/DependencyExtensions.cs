@@ -1,6 +1,6 @@
 using FxLink.Abstractions;
 using FxLink.Azure.ServiceBus.Abstractions;
-using FxLink.Azure.ServiceBus.BackgroundServices;
+using FxLink.Supervision;
 using FxLink.Azure.ServiceBus.Implementations;
 using FxLink.Azure.ServiceBus.Registries;
 using FxLink.Azure.ServiceBus.Topology;
@@ -31,7 +31,7 @@ public static class DependencyExtensions
             services.AddSingleton<IServiceBusMessagingClient>(sp =>
                 sp.GetRequiredService<ServiceBusTransportClient>());
             services.AddSingleton(typeof(IClientConnector<>), typeof(ServiceBusClientConnector<>));
-            services.AddHostedService<ServiceBusSupervisorWorker>();
+            services.AddHostedService<ConnectorSupervisorWorker>();
         }
 
         /// <summary>

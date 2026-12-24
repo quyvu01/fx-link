@@ -22,7 +22,7 @@ internal sealed class SqsClient(
     IMessageKeys messageKeys,
     IServiceProvider serviceProvider,
     ISqsConfiguration sqsConfiguration)
-    : IMessageBrokerConnector, ISqsClient, IBrokerFailureClassifier
+    : IMessageBrokerConnector, ISqsClient
 {
     private readonly ILogger<SqsClient> _logger = serviceProvider.GetRequiredService<ILogger<SqsClient>>();
 
@@ -34,7 +34,9 @@ internal sealed class SqsClient(
 
     private readonly ReadySignal _ready = new();
 
-    public bool IsBrokerUnavailable(Exception exception) => SqsFailures.IsBrokerUnavailable(exception);
+    // Told what each call to AWS came to, so the outbox waits through an outage instead of counting failed sends
+    // against its messages. Null when the host registered none.
+    private readonly IBrokerConnectionMonitor _monitor = serviceProvider.GetService<IBrokerConnectionMonitor>();
 
     // Populated by StartAsync, read by PublishAsync/the poll loop below — one SNS topic per
     // message type is the fan-out point (mirrors RabbitMq's fanout exchange), one SQS queue per
@@ -320,6 +322,8 @@ internal sealed class SqsClient(
             }
             catch (Exception ex)
             {
+                if (SqsFailures.IsBrokerUnavailable(ex)) _monitor?.ReportDisconnected(ex);
+
                 // A transient AWS API failure must not silently kill this fire-and-forget loop
                 // forever — log and retry after a short delay instead.
                 _logger.LogWarning(ex, "ReceiveMessage failed for queue {QueueUrl}; retrying", queueUrl);
@@ -334,6 +338,8 @@ internal sealed class SqsClient(
 
                 continue;
             }
+
+            _monitor?.ReportConnected();
 
             // AWSSDK 4 leaves an empty collection null instead of empty.
             if (response.Messages is not { Count: > 0 }) continue;
@@ -456,6 +462,8 @@ internal sealed class SqsClient(
                 continue;
             }
 
+            _monitor?.ReportConnected();
+
             // AWSSDK 4 leaves an empty collection null instead of empty.
             if (response.Messages is not { Count: > 0 }) continue;
 
@@ -501,7 +509,9 @@ internal sealed class SqsClient(
     {
         var key = (messageType, destination);
         if (_topicArnsByMessageType.TryGetValue(key, out var topicArn)) return topicArn;
-        var topic = await sqsConnection.Sns.CreateTopicAsync(ResolveTopicName(messageType, destination), token);
+        var topic = await _monitor.RunAsync(
+            () => sqsConnection.Sns.CreateTopicAsync(ResolveTopicName(messageType, destination), token),
+            SqsFailures.IsBrokerUnavailable);
         return _topicArnsByMessageType.GetOrAdd(key, topic.TopicArn);
     }
 
@@ -522,12 +532,12 @@ internal sealed class SqsClient(
             attributes["ReplyTo"] = new Amazon.SimpleNotificationService.Model.MessageAttributeValue
                 { DataType = "String", StringValue = replyToQueueUrl };
 
-        return sqsConnection.Sns.PublishAsync(new PublishRequest
+        return _monitor.RunAsync(() => sqsConnection.Sns.PublishAsync(new PublishRequest
         {
             TopicArn = topicArn,
             Message = messageBody,
             MessageAttributes = attributes
-        }, token);
+        }, token), SqsFailures.IsBrokerUnavailable);
     }
 
     public async Task StopAsync(CancellationToken cancellationToken = default)

@@ -462,4 +462,33 @@ public class ServerSupervisorTests
             await supervisor.StopAsync();
         }
     }
+
+    [Fact]
+    public async Task A_connector_that_faults_is_reported_as_disconnected_from_the_broker()
+    {
+        var monitor = new BrokerConnectionMonitor();
+        monitor.ReportConnected();
+        var server = FakeServer.FailsOnFirstNStarts(1);
+        var supervisor = new ServerSupervisor(FastOptions(), connection: monitor);
+        supervisor.RegisterServer("a", server);
+
+        await supervisor.StartAsync();
+        try
+        {
+            await WaitUntilAsync(() => monitor.State == BrokerConnectionState.Disconnected);
+            supervisor.Connection.ShouldBe(BrokerConnectionState.Disconnected);
+            monitor.LastFailure.ShouldBeOfType<InvalidOperationException>();
+        }
+        finally
+        {
+            await supervisor.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Without_a_monitor_the_connection_is_unknown()
+    {
+        var supervisor = new ServerSupervisor(FastOptions());
+        await using (supervisor) supervisor.Connection.ShouldBe(BrokerConnectionState.Unknown);
+    }
 }

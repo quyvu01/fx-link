@@ -1,48 +1,44 @@
 using FxLink.Abstractions;
-using FxLink.Supervision;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace FxLink.RabbitMq.BackgroundServices;
+namespace FxLink.Supervision;
 
-internal sealed class RabbitMqSupervisorWorker(
+// Supervises the one broker connector of the application: starts it, restarts it when it faults, and reports a faulted
+// connector to the connection monitor. Every transport registers this same worker.
+internal sealed class ConnectorSupervisorWorker(
     IMessageBrokerConnector connector,
-    ILogger<RabbitMqSupervisorWorker> logger,
+    ILogger<ConnectorSupervisorWorker> logger,
     IServiceProvider serviceProvider,
     ISupervisorOptions options)
     : BackgroundService
 {
-    private ServerSupervisor _supervisor;
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _supervisor = new ServerSupervisor(options, serviceProvider.GetService<ILogger<ServerSupervisor>>());
+        var serverId = connector.GetType().Name;
+        var supervisor = new ServerSupervisor(options, serviceProvider.GetService<ILogger<ServerSupervisor>>(),
+            serviceProvider.GetService<IBrokerConnectionMonitor>());
 
-        // Subscribe to health changes for logging
-        _supervisor.ServerHealthChanged += OnServerHealthChanged;
+        supervisor.ServerHealthChanged += OnServerHealthChanged;
 
         try
         {
-            // Register the single RabbitMQ server
-            _supervisor.RegisterServer("RabbitMqServer", connector);
-
-            // Start the supervisor
-            await _supervisor.StartAsync(stoppingToken);
+            supervisor.RegisterServer(serverId, connector);
+            await supervisor.StartAsync(stoppingToken);
 
             // Wait until cancellation
             await Task.Delay(Timeout.Infinite, stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // Normal shutdown
-            logger.LogInformation("RabbitMQ Supervisor shutting down...");
+            logger.LogInformation("Supervisor of {Server} shutting down...", serverId);
         }
         finally
         {
-            await _supervisor.StopAsync(CancellationToken.None);
-            _supervisor.ServerHealthChanged -= OnServerHealthChanged;
-            await _supervisor.DisposeAsync();
+            await supervisor.StopAsync(CancellationToken.None);
+            supervisor.ServerHealthChanged -= OnServerHealthChanged;
+            await supervisor.DisposeAsync();
         }
     }
 
@@ -58,7 +54,7 @@ internal sealed class RabbitMqSupervisorWorker(
             _ => LogLevel.Information
         };
 
-        logger.Log(logLevel, e.Exception, "RabbitMQ Server {ServerId} health: {Previous} -> {New}",
+        logger.Log(logLevel, e.Exception, "Server {ServerId} health: {Previous} -> {New}",
             e.ServerId, e.PreviousHealth, e.NewHealth);
     }
 }

@@ -166,7 +166,8 @@ public class ChaosReliabilityTests
             throw new TimeoutException($"DIAG deadLettered={rows.Count(r => r.DeadLetteredAt != null)} " +
                 $"maxAttempts={rows.Max(r => r.AttemptCount)} " +
                 $"delivered={delivered.Distinct} rows={await OutboxRowsAsync(receiver)} " +
-                $"senderErrors={sender.Errors.Entries.Count}");
+                $"senderErrors={sender.Errors.Entries.Count} " +
+                $"kinds={string.Join(" | ", sender.Errors.Entries.Select(e => e.Length > 220 ? e[..220] : e).Distinct().Take(4))}");
         }
 
         delivered.Orders.Distinct().OrderBy(x => x).ShouldBe(before.Concat(during).OrderBy(x => x));

@@ -10,6 +10,7 @@ using FxLink.InMemory;
 using FxLink.PipelineBehaviors;
 using FxLink.Registries;
 using FxLink.Registries.Implementations;
+using FxLink.Supervision;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Shouldly;
@@ -74,42 +75,31 @@ public class OutboxDispatcherWorkerTests
             inner.DeleteDispatchedBeforeAsync(cutoff, token);
     }
 
-    // A connector that fails (or hangs) while told to, and that can report the broker as unavailable.
+    // A connector that fails (or hangs) while told to: either as a message that is wrong, or as the broker being gone
+    // (the BrokerUnavailableException every transport raises for that).
     private sealed class FlakyConnector<TMessage> : IClientConnector<TMessage> where TMessage : class
     {
         private int _sent;
+        private int _attempts;
         public volatile bool Fail;
+        public volatile bool FailAsOutage;
         public volatile bool Hang;
         public int Sent => Volatile.Read(ref _sent);
+        public int Attempts => Volatile.Read(ref _attempts);
 
         public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
         {
+            Interlocked.Increment(ref _attempts);
             if (Hang) await Task.Delay(Timeout.Infinite, token);
-            if (Fail) throw new InvalidOperationException("The broker is unreachable");
+            if (FailAsOutage)
+                throw new BrokerUnavailableException("The broker is unreachable", new InvalidOperationException());
+            if (Fail) throw new InvalidOperationException("The message cannot be sent");
             Interlocked.Increment(ref _sent);
         }
     }
 
-    private sealed class SwitchableBroker : IMessageBrokerConnector, IBrokerAvailability
-    {
-        public volatile bool Available = true;
-        public bool IsAvailable => Available;
-        public Task StartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task ReadyAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-    }
-
-    // A broker that recognises the exception FlakyConnector throws as an outage.
-    private sealed class ClassifyingBroker : IMessageBrokerConnector, IBrokerFailureClassifier
-    {
-        public bool IsBrokerUnavailable(Exception exception) => exception is InvalidOperationException;
-        public Task StartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task ReadyAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-    }
-
     private static (OutboxDispatcherWorker Worker, InMemoryOutboxStore Outbox, FlakyConnector<Payload> Connector)
-        BuildFlaky(OutboxDispatcherOptions options, IMessageBrokerConnector broker = null)
+        BuildFlaky(OutboxDispatcherOptions options, IBrokerConnectionMonitor monitor = null)
     {
         var leaseStore = new InMemoryPartitionLeaseStore();
         var outboxStore = new InMemoryOutboxStore(leaseStore);
@@ -120,7 +110,6 @@ public class OutboxDispatcherWorkerTests
         services.AddSingleton<IOutboxStore>(outboxStore);
         services.AddSingleton<IPartitionLeaseStore>(leaseStore);
         services.AddSingleton<IClientConnector<Payload>>(connector);
-        if (broker is not null) services.AddSingleton(broker);
         services.AddTransient(typeof(PublisherPipelineBehaviorOrchestrator<>));
         services.AddSingleton(typeof(OutboxTypedRowSender<>));
         services.AddSingleton<OutboxRowSender>();
@@ -129,7 +118,8 @@ public class OutboxDispatcherWorkerTests
         registry.RegisterDefault();
 
         var worker = new OutboxDispatcherWorker(registry, provider, provider.GetRequiredService<OutboxRowSender>(),
-            provider.GetRequiredService<ILogger<OutboxDispatcherWorker>>(), options);
+            provider.GetRequiredService<ILogger<OutboxDispatcherWorker>>(), options,
+            monitor ?? new BrokerConnectionMonitor());
         return (worker, outboxStore, connector);
     }
 
@@ -200,7 +190,7 @@ public class OutboxDispatcherWorkerTests
         await outboxStore.EnqueueAsync(RowFor(new Payload("hello"), partitionKey));
 
         var worker = new OutboxDispatcherWorker(registry, provider, provider.GetRequiredService<OutboxRowSender>(),
-            provider.GetRequiredService<ILogger<OutboxDispatcherWorker>>(), FastOptions);
+            provider.GetRequiredService<ILogger<OutboxDispatcherWorker>>(), FastOptions, new BrokerConnectionMonitor());
 
         await worker.StartAsync(CancellationToken.None);
         try
@@ -228,7 +218,7 @@ public class OutboxDispatcherWorkerTests
         await outboxStore.EnqueueAsync(RowFor(new Payload("second"), partitionKey));
 
         var worker = new OutboxDispatcherWorker(registry, provider, provider.GetRequiredService<OutboxRowSender>(),
-            provider.GetRequiredService<ILogger<OutboxDispatcherWorker>>(), FastOptions);
+            provider.GetRequiredService<ILogger<OutboxDispatcherWorker>>(), FastOptions, new BrokerConnectionMonitor());
 
         await worker.StartAsync(CancellationToken.None);
         try
@@ -254,7 +244,7 @@ public class OutboxDispatcherWorkerTests
         await outboxStore.EnqueueAsync(RowFor(new Payload("partition-b"), Guid.NewGuid()));
 
         var worker = new OutboxDispatcherWorker(registry, provider, provider.GetRequiredService<OutboxRowSender>(),
-            provider.GetRequiredService<ILogger<OutboxDispatcherWorker>>(), FastOptions);
+            provider.GetRequiredService<ILogger<OutboxDispatcherWorker>>(), FastOptions, new BrokerConnectionMonitor());
 
         await worker.StartAsync(CancellationToken.None);
         try
@@ -295,7 +285,7 @@ public class OutboxDispatcherWorkerTests
         await shared.EnqueueAsync(RowFor(new Payload("partition-b"), Guid.NewGuid()));
 
         var worker = new OutboxDispatcherWorker(registry, provider, provider.GetRequiredService<OutboxRowSender>(),
-            provider.GetRequiredService<ILogger<OutboxDispatcherWorker>>(), FastOptions);
+            provider.GetRequiredService<ILogger<OutboxDispatcherWorker>>(), FastOptions, new BrokerConnectionMonitor());
 
         await worker.StartAsync(CancellationToken.None);
         try
@@ -312,23 +302,24 @@ public class OutboxDispatcherWorkerTests
     }
 
     [Fact]
-    public async Task Sends_nothing_and_counts_no_attempt_while_the_broker_is_unavailable()
+    public async Task While_the_broker_is_disconnected_one_partition_is_tried_per_tick_and_the_rest_wait_for_it()
     {
-        var broker = new SwitchableBroker { Available = false };
         var options = FastOptions;
-        options.MaxAttemptsBeforeDeadLetter = 2;
-        var (worker, outbox, connector) = BuildFlaky(options, broker);
+        options.PollInterval = TimeSpan.FromMilliseconds(400);
+        var monitor = new BrokerConnectionMonitor();
+        monitor.ReportDisconnected(new InvalidOperationException("down"));
+        var (worker, outbox, connector) = BuildFlaky(options, monitor);
         var partitions = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToList();
         foreach (var partition in partitions) await outbox.EnqueueAsync(RowFor(new Payload("waiting"), partition));
 
         await worker.StartAsync(CancellationToken.None);
         try
         {
-            await Task.Delay(500); // many ticks, far more than MaxAttemptsBeforeDeadLetter
-            connector.Sent.ShouldBe(0);
-            (await PendingAsync(outbox, partitions)).ShouldBe(3);
+            await WaitUntilAsync(() => connector.Sent == 1, TimeSpan.FromSeconds(2));
+            await Task.Delay(150); // still inside the first poll interval
+            connector.Attempts.ShouldBe(1); // the probe, not every partition
+            monitor.State.ShouldBe(BrokerConnectionState.Connected); // it went through: the broker is back
 
-            broker.Available = true;
             await WaitUntilAsync(() => connector.Sent == 3, TimeSpan.FromSeconds(5));
         }
         finally
@@ -340,38 +331,12 @@ public class OutboxDispatcherWorkerTests
     }
 
     [Fact]
-    public async Task Several_different_messages_failing_in_a_row_are_not_dead_lettered_and_are_sent_when_it_recovers()
+    public async Task A_message_the_broker_cannot_take_is_never_dead_lettered_even_when_it_is_the_only_one()
     {
-        // A connector that does not report its availability: the dispatcher can only tell from the failures.
         var options = FastOptions;
         options.MaxAttemptsBeforeDeadLetter = 2;
         var (worker, outbox, connector) = BuildFlaky(options);
-        connector.Fail = true;
-        var partitions = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToList();
-        foreach (var partition in partitions) await outbox.EnqueueAsync(RowFor(new Payload("outage"), partition));
-
-        await worker.StartAsync(CancellationToken.None);
-        try
-        {
-            await Task.Delay(500);
-            (await PendingAsync(outbox, partitions)).ShouldBe(5); // none dead-lettered (a dead letter is not pending)
-
-            connector.Fail = false;
-            await WaitUntilAsync(() => connector.Sent == 5, TimeSpan.FromSeconds(5));
-        }
-        finally
-        {
-            await worker.StopAsync(CancellationToken.None);
-        }
-    }
-
-    [Fact]
-    public async Task A_failure_the_broker_recognises_as_an_outage_is_never_dead_lettered_even_for_one_message()
-    {
-        var options = FastOptions;
-        options.MaxAttemptsBeforeDeadLetter = 2;
-        var (worker, outbox, connector) = BuildFlaky(options, new ClassifyingBroker());
-        connector.Fail = true;
+        connector.FailAsOutage = true;
         var partition = Guid.NewGuid();
         await outbox.EnqueueAsync(RowFor(new Payload("alone"), partition));
 
@@ -381,7 +346,7 @@ public class OutboxDispatcherWorkerTests
             await Task.Delay(500); // far more ticks than MaxAttemptsBeforeDeadLetter
             (await PendingAsync(outbox, [partition])).ShouldBe(1);
 
-            connector.Fail = false;
+            connector.FailAsOutage = false;
             await WaitUntilAsync(() => connector.Sent == 1, TimeSpan.FromSeconds(5));
         }
         finally
@@ -391,7 +356,32 @@ public class OutboxDispatcherWorkerTests
     }
 
     [Fact]
-    public async Task One_message_that_keeps_failing_is_still_dead_lettered()
+    public async Task Several_messages_the_broker_cannot_take_wait_and_are_all_sent_when_it_is_back()
+    {
+        var options = FastOptions;
+        options.MaxAttemptsBeforeDeadLetter = 2;
+        var (worker, outbox, connector) = BuildFlaky(options);
+        connector.FailAsOutage = true;
+        var partitions = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToList();
+        foreach (var partition in partitions) await outbox.EnqueueAsync(RowFor(new Payload("outage"), partition));
+
+        await worker.StartAsync(CancellationToken.None);
+        try
+        {
+            await Task.Delay(500);
+            (await PendingAsync(outbox, partitions)).ShouldBe(5); // none dead-lettered (a dead letter is not pending)
+
+            connector.FailAsOutage = false;
+            await WaitUntilAsync(() => connector.Sent == 5, TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task One_message_that_keeps_failing_for_its_own_reasons_is_still_dead_lettered()
     {
         var options = FastOptions;
         options.MaxAttemptsBeforeDeadLetter = 3;
@@ -415,12 +405,13 @@ public class OutboxDispatcherWorkerTests
     }
 
     [Fact]
-    public async Task A_send_that_never_finishes_is_canceled_after_the_send_timeout_and_counted_as_a_failure()
+    public async Task A_send_that_never_finishes_is_canceled_after_the_send_timeout_and_kept_as_an_outage()
     {
         var options = FastOptions;
         options.MaxAttemptsBeforeDeadLetter = 2;
         options.SendTimeout = TimeSpan.FromMilliseconds(100);
-        var (worker, outbox, connector) = BuildFlaky(options);
+        var monitor = new BrokerConnectionMonitor();
+        var (worker, outbox, connector) = BuildFlaky(options, monitor);
         connector.Hang = true;
         var partition = Guid.NewGuid();
         await outbox.EnqueueAsync(RowFor(new Payload("hangs"), partition));
@@ -428,9 +419,14 @@ public class OutboxDispatcherWorkerTests
         await worker.StartAsync(CancellationToken.None);
         try
         {
-            // Without a timeout the first send would never return and the message would stay pending for ever.
-            await WaitUntilAsync(() => PendingAsync(outbox, [partition]).GetAwaiter().GetResult() == 0,
-                TimeSpan.FromSeconds(5));
+            // Without a timeout the first send would never return and the broker would never be found unreachable.
+            await WaitUntilAsync(() => monitor.State == BrokerConnectionState.Disconnected, TimeSpan.FromSeconds(5));
+            await Task.Delay(500); // far more attempts than MaxAttemptsBeforeDeadLetter
+            (await PendingAsync(outbox, [partition])).ShouldBe(1);
+
+            connector.Hang = false;
+            await WaitUntilAsync(() => connector.Sent == 1, TimeSpan.FromSeconds(5));
+            monitor.State.ShouldBe(BrokerConnectionState.Connected);
         }
         finally
         {

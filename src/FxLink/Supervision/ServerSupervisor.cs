@@ -8,7 +8,10 @@ namespace FxLink.Supervision;
 /// Base implementation of <see cref="IServerSupervisor"/> that manages
 /// the lifecycle and failure recovery of <see cref="IMessageBrokerConnector"/> instances.
 /// </summary>
-public class ServerSupervisor(ISupervisorOptions options, ILogger<ServerSupervisor> logger = null)
+public class ServerSupervisor(
+    ISupervisorOptions options,
+    ILogger<ServerSupervisor> logger = null,
+    IBrokerConnectionMonitor connection = null)
     : IServerSupervisor
 {
     private readonly ConcurrentDictionary<string, SupervisedServerState> _servers = new();
@@ -27,6 +30,13 @@ public class ServerSupervisor(ISupervisorOptions options, ILogger<ServerSupervis
 
     /// <inheritdoc />
     public event EventHandler<ServerHealthChangedEventArgs> ServerHealthChanged;
+
+    /// <summary>
+    /// Whether the broker can be reached. A second axis next to <see cref="ServerHealth"/>: a connector that
+    /// recovers by itself goes disconnected and back without ever being restarted. The transports report it; the
+    /// supervisor reports a connector that has faulted.
+    /// </summary>
+    public BrokerConnectionState Connection => connection?.State ?? BrokerConnectionState.Unknown;
 
     /// <summary>
     /// Registers a server to be supervised.
@@ -162,6 +172,9 @@ public class ServerSupervisor(ISupervisorOptions options, ILogger<ServerSupervis
         state.LastException = exception;
         state.LastFailureTime = DateTime.UtcNow;
         state.ConsecutiveFailures++;
+
+        // A connector that has faulted is not talking to the broker, whatever the directive decides next.
+        connection?.ReportDisconnected(exception);
 
         var directive = _options.GetDirective(exception);
 
