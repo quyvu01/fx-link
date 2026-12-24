@@ -21,7 +21,7 @@ public static class PostgresDatabase
         await using var command = connection.CreateCommand();
         command.CommandText = $"CREATE DATABASE \"{name}\"";
         await command.ExecuteNonQueryAsync();
-        return new Npgsql.NpgsqlConnectionStringBuilder(server) { Database = name, Pooling = false }.ConnectionString;
+        return new Npgsql.NpgsqlConnectionStringBuilder(server) { Database = name, MaxPoolSize = 60 }.ConnectionString;
     }
 
     private static async Task<string> StartAsync()
@@ -29,7 +29,11 @@ public static class PostgresDatabase
         if (Environment.GetEnvironmentVariable("FXLINK_POSTGRES_CONNECTION") is { Length: > 0 } external)
             return external;
 
-        var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
+        var builder = new PostgreSqlBuilder("postgres:16-alpine");
+        // Load tests can ask for commits that do not wait for the disk, to see what the library costs apart from it.
+        if (Environment.GetEnvironmentVariable("FXLINK_POSTGRES_ASYNC_COMMIT") == "1")
+            builder = builder.WithCommand("-c", "synchronous_commit=off");
+        var container = builder.Build();
         ProcessLifetime.Dispose(container);
         await container.StartAsync();
         return container.GetConnectionString();

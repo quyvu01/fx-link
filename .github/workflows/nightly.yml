@@ -1,0 +1,56 @@
+# Runs what is too slow or too noisy for every push: the load tests, which write their numbers together with a
+# description of the machine they ran on. The numbers of a hosted runner vary from night to night, so read them as a
+# trend and as a check that nothing collapsed, not as a benchmark.
+
+name: Nightly load tests
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  load:
+    name: 'load tests (${{ matrix.framework }})'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [net8.0, net10.0]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+            11.0.x
+      - name: Restore dependencies
+        run: dotnet restore tests/FxLink.IntegrationTests/FxLink.IntegrationTests.csproj
+      # RabbitMQ and PostgreSQL are started by the tests themselves (Testcontainers).
+      - name: Load tests
+        env:
+          FXLINK_LOAD_RESULTS: ${{ github.workspace }}/load-results
+        run: >
+          dotnet test tests/FxLink.IntegrationTests/FxLink.IntegrationTests.csproj
+          --no-restore -c Release -f ${{ matrix.framework }}
+          --filter "Category=Load"
+      - name: Show the numbers
+        if: always()
+        run: |
+          for f in load-results/*.json; do
+            {
+              echo "### $(basename "$f")"
+              echo '```json'
+              cat "$f"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Keep the numbers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-results-${{ matrix.framework }}
+          path: load-results/

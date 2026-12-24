@@ -58,6 +58,37 @@ database, every hosted service running) and checks a promise the library makes. 
 | Chaos: a message committed while the broker is unreachable is sent when it comes back | `ChaosReliabilityTests` (regression: a short outage used to dead-letter the messages for good) |
 | Retry: a failing consumer is tried again after its waits, and a message that cannot succeed is dead-lettered once | `RetryReliabilityTests` |
 
+## Load tests (`Category=Load`)
+
+`Reliability/LoadTests.cs` pushes volume through the library on real RabbitMQ and PostgreSQL, checks that nothing was
+lost or duplicated, and writes the numbers with a description of the machine (`Support/LoadReport.cs`, one JSON file per
+scenario in `FXLINK_LOAD_RESULTS` or `load-results/` next to the test assembly). They run every night
+(`.github/workflows/nightly.yml`), not on every push. The assertions on speed are floors far below the figures, so they
+catch a collapse; the figures are what to read.
+
+Measured on a MacBook (8 logical cores, .NET 11.0.1, RabbitMQ and PostgreSQL 16 in containers on the same machine, the
+consumer and the publishers in one process). A hosted CI runner is slower and noisier.
+
+| Scenario | Throughput | Latency (publish to consume) |
+|---|---|---|
+| Publish directly, 20,000 messages, 32 publishers | 3,300 to 4,600 per second | p50 6 to 8 ms, p99 13 to 34 ms |
+| Outbox, 2,000 orders, each its own transaction and partition | 205 per second sent (2,500 per second committed) | backlog: p50 4 s |
+| Outbox, 5,000 messages, 100 handlers publishing 50 each (one partition per handler) | 1,050 to 1,120 per second | p50 2.3 s, p99 3.5 s |
+
+What the numbers say:
+
+- Direct publishing is bound by the broker round trip, not by the library.
+- The outbox sends messages much more slowly than they are committed when every message is its own partition: the
+  dispatcher takes up to `MaxPartitionsPerTick` (20) partitions per poll and waits for all of them before the next
+  poll, and each partition costs a lease, a read, the send, a delete and a lease release. Turning off the wait for the
+  disk (`FXLINK_POSTGRES_ASYNC_COMMIT=1`) changes it by about 5%, so it is the number of round trips and the poll
+  barrier, not the disk. Messages of one partition are sent about 5 times faster than the same number in separate
+  partitions.
+- `MaxPartitionsPerTick` is also how many PostgreSQL connections the dispatcher uses at once: 200 exhausts a default
+  server (`too many clients`).
+- Messages published outside a handler (a web request) each get their own correlation id, so each is its own partition and
+  there is no order between them; the messages of one handler share one.
+
 ## What's here
 
 - `RabbitMqLifecycleTests`, `NatsLifecycleTests`, `SqsLifecycleTests` — start/request-or-publish/
