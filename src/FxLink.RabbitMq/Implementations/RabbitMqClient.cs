@@ -151,7 +151,10 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
     public string ReplyQueueName { get; private set; }
 
-    public async Task StartAsync(CancellationToken cancellationToken = default)
+    public Task StartAsync(CancellationToken cancellationToken = default) =>
+        _monitor.ObserveStartAsync(() => StartCoreAsync(cancellationToken), RabbitMqFailures.IsBrokerUnavailable, cancellationToken);
+
+    private async Task StartCoreAsync(CancellationToken cancellationToken)
     {
         _ready.Reset();
         _publishExchanges.Clear();

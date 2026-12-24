@@ -70,20 +70,25 @@ public class ChaosReliabilityTests
 
     // An instance that sends: the outbox and its dispatcher, no consumers.
     private static Task<ReliabilityHost> StartSenderAsync(ReliabilityEnvironment environment,
-        string brokerHost = null, int? brokerPort = null) => ReliabilityHost.StartAsync(
+        string brokerHost = null, int? brokerPort = null, bool waitUntilReady = true) => ReliabilityHost.StartAsync(
         (services, connectionString) =>
             services.AddDbContext<ChaosDbContext>(o => o.UseNpgsql(connectionString)),
-        opts => opts.UseOutbox(outbox =>
+        opts =>
         {
-            outbox.EntityFrameworkOutbox(ef => ef.AddDbContext<ChaosDbContext>());
-            outbox.DispatcherOptions(d =>
+            // The default circuit breaker waits a minute after three failed starts before it tries again.
+            opts.ConfigureSupervisor(s => s.CircuitBreakerResetTime = TimeSpan.FromSeconds(2));
+            opts.UseOutbox(outbox =>
             {
-                d.PollInterval = TimeSpan.FromMilliseconds(50);
-                d.LeaseDuration = TimeSpan.FromSeconds(2);
-                d.LeaseRenewInterval = TimeSpan.FromMilliseconds(500);
+                outbox.EntityFrameworkOutbox(ef => ef.AddDbContext<ChaosDbContext>());
+                outbox.DispatcherOptions(d =>
+                {
+                    d.PollInterval = TimeSpan.FromMilliseconds(50);
+                    d.LeaseDuration = TimeSpan.FromSeconds(2);
+                    d.LeaseRenewInterval = TimeSpan.FromMilliseconds(500);
+                });
             });
-        }),
-        environment: environment, brokerHost: brokerHost, brokerPort: brokerPort);
+        },
+        environment: environment, brokerHost: brokerHost, brokerPort: brokerPort, waitUntilReady: waitUntilReady);
 
     private static async Task<List<Guid>> CommitOrdersAsync(ReliabilityHost sender, int count)
     {
@@ -197,6 +202,48 @@ public class ChaosReliabilityTests
         proxy.Restore();
 
         await Polling.WaitUntilAsync(() => delivered.Distinct >= 1, TimeSpan.FromSeconds(60));
+        delivered.Orders.Distinct().ShouldBe(during);
+    }
+
+    // The broker is already gone when the application starts: no connection is ever made, so no connection event tells the
+    // outbox. The failure of the connector's first start does.
+    [Fact]
+    public async Task A_message_committed_by_an_application_that_started_while_the_broker_was_down_is_kept_and_sent()
+    {
+        var delivered = new Delivered();
+        await using var environment = await ReliabilityEnvironment.CreateAsync();
+        await using var receiver = await StartReceiverAsync(environment, delivered);
+        await receiver.QueueOfAsync(typeof(CrashOrderCollector));
+
+        await using var proxy = new BrokerProxy(RabbitMqBroker.Host, RabbitMqBroker.AmqpPort, FreePort());
+        await proxy.StartAsync();
+        proxy.Cut();
+        await using var sender = await StartSenderAsync(environment, "127.0.0.1", proxy.ListenPort,
+            waitUntilReady: false);
+
+        var during = await CommitOrdersAsync(sender, 1);
+        await Task.Delay(TimeSpan.FromSeconds(6)); // far more attempts than MaxAttemptsBeforeDeadLetter
+        delivered.Distinct.ShouldBe(0);
+        // Known well before the 30 seconds a send waits for a connector that never becomes ready.
+        sender.Services.GetRequiredService<FxLink.Supervision.IBrokerConnectionMonitor>().State
+            .ShouldBe(FxLink.Supervision.BrokerConnectionState.Disconnected);
+        proxy.Restore();
+
+        try
+        {
+            await Polling.WaitUntilAsync(() => delivered.Distinct >= 1, TimeSpan.FromSeconds(30));
+        }
+        catch (TimeoutException)
+        {
+            await using var diag = receiver.Services.CreateAsyncScope();
+            var rows = await diag.ServiceProvider.GetRequiredService<ChaosDbContext>().Set<OutboxMessage>()
+                .Select(m => new { m.DeadLetteredAt, m.AttemptCount }).ToListAsync();
+            var monitor = sender.Services.GetRequiredService<FxLink.Supervision.IBrokerConnectionMonitor>();
+            throw new TimeoutException($"DIAG rows={rows.Count} deadLettered={rows.Count(r => r.DeadLetteredAt != null)} " +
+                $"attempts={string.Join(',', rows.Select(r => r.AttemptCount))} state={monitor.State} " +
+                $"errors={sender.Errors.Entries.Count} kinds={string.Join(" | ", sender.Errors.Entries.Select(e => e.Length > 260 ? e[..260] : e).Distinct().Take(4))}");
+        }
+
         delivered.Orders.Distinct().ShouldBe(during);
     }
 

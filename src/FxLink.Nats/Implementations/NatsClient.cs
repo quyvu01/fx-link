@@ -72,7 +72,10 @@ internal sealed class NatsClient(
     // Unique per process instance and never shared: only this instance's requests point at it.
     public string ReplySubject { get; } = $"_INBOX.fxlink.{Guid.NewGuid():N}";
 
-    public async Task StartAsync(CancellationToken cancellationToken = default)
+    public Task StartAsync(CancellationToken cancellationToken = default) =>
+        _monitor.ObserveStartAsync(() => StartCoreAsync(cancellationToken), NatsFailures.IsBrokerUnavailable, cancellationToken);
+
+    private async Task StartCoreAsync(CancellationToken cancellationToken)
     {
         _ready.Reset();
         await natsConnection.Connection.ConnectAsync();

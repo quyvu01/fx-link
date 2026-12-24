@@ -60,7 +60,10 @@ internal sealed class SqsClient(
     public string ReplyQueueUrl => _replyQueueUrl ?? throw new InvalidOperationException(
         "The reply queue isn't ready yet — StartAsync must run before a request can be sent.");
 
-    public async Task StartAsync(CancellationToken cancellationToken = default)
+    public Task StartAsync(CancellationToken cancellationToken = default) =>
+        _monitor.ObserveStartAsync(() => StartCoreAsync(cancellationToken), SqsFailures.IsBrokerUnavailable, cancellationToken);
+
+    private async Task StartCoreAsync(CancellationToken cancellationToken)
     {
         _ready.Reset();
         // These three persist on this instance across restarts (the supervisor re-invokes

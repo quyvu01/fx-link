@@ -25,7 +25,7 @@ namespace FxLink.IntegrationTests.Reliability;
 public class NatsOutageTests
 {
     private static async Task<ServiceProvider> StartAsync(string stream, string connectionString, string natsUrl,
-        Delivered delivered, bool sender)
+        Delivered delivered, bool sender, bool waitUntilReady = true)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -33,6 +33,7 @@ public class NatsOutageTests
         services.AddDbContext<ChaosDbContext>(o => o.UseNpgsql(connectionString));
         services.AddFxLink(opts =>
         {
+            opts.ConfigureSupervisor(s => s.CircuitBreakerResetTime = TimeSpan.FromSeconds(2));
             if (!sender) opts.AddConsumer<CrashOrderCollector>();
             opts.AddNats(c =>
             {
@@ -58,7 +59,8 @@ public class NatsOutageTests
         await using (var scope = provider.CreateAsyncScope())
             await scope.ServiceProvider.GetRequiredService<ChaosDbContext>().Database.EnsureCreatedAsync();
         foreach (var hosted in provider.GetServices<IHostedService>()) await hosted.StartAsync(CancellationToken.None);
-        await provider.GetRequiredService<IMessageBrokerConnector>().ReadyAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        if (waitUntilReady)
+            await provider.GetRequiredService<IMessageBrokerConnector>().ReadyAsync().WaitAsync(TimeSpan.FromSeconds(30));
         return provider;
     }
 
@@ -167,6 +169,42 @@ public class NatsOutageTests
             var during = await CommitAsync(sender, 1);
             await Task.Delay(TimeSpan.FromSeconds(6)); // at least five timed-out sends
             delivered.Distinct.ShouldBe(0);
+            proxy.Restore();
+
+            await Polling.WaitUntilAsync(() => delivered.Distinct >= 1, TimeSpan.FromSeconds(60));
+            delivered.Orders.Distinct().ShouldBe(during);
+        }
+        finally
+        {
+            await StopAsync(sender);
+            await StopAsync(receiver);
+        }
+    }
+
+    // The server is already gone when the application starts, so no connection is ever opened and no event tells the
+    // outbox: sending has to find that out by itself.
+    [Fact]
+    public async Task A_message_committed_by_an_application_that_started_while_nats_was_down_is_kept_and_sent()
+    {
+        await NatsBroker.EnsureAsync();
+        var connectionString = await PostgresDatabase.CreateDatabaseAsync();
+        var stream = $"fxlinkstart{Guid.NewGuid():N}";
+        var delivered = new Delivered();
+
+        await using var proxy = new BrokerProxy(NatsBroker.Host, NatsBroker.Port, FreePort());
+        await proxy.StartAsync();
+
+        var receiver = await StartAsync(stream, connectionString, NatsBroker.Url, delivered, sender: false);
+        proxy.Cut();
+        var sender = await StartAsync(stream, connectionString, $"nats://127.0.0.1:{proxy.ListenPort}", delivered,
+            sender: true, waitUntilReady: false);
+        try
+        {
+            var during = await CommitAsync(sender, 1);
+            await Task.Delay(TimeSpan.FromSeconds(6)); // far more attempts than MaxAttemptsBeforeDeadLetter
+            delivered.Distinct.ShouldBe(0);
+            sender.GetRequiredService<FxLink.Supervision.IBrokerConnectionMonitor>().State
+                .ShouldBe(FxLink.Supervision.BrokerConnectionState.Disconnected);
             proxy.Restore();
 
             await Polling.WaitUntilAsync(() => delivered.Distinct >= 1, TimeSpan.FromSeconds(60));

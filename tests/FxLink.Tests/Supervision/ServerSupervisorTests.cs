@@ -464,8 +464,10 @@ public class ServerSupervisorTests
     }
 
     [Fact]
-    public async Task A_connector_that_faults_is_reported_as_disconnected_from_the_broker()
+    public async Task A_connector_that_faults_says_nothing_about_the_broker_by_itself()
     {
+        // A connector can fault for a wrong declaration or a revoked permission with the broker perfectly reachable:
+        // only the transport can tell, so the supervisor restarts it and leaves the state alone.
         var monitor = new BrokerConnectionMonitor();
         monitor.ReportConnected();
         var server = FakeServer.FailsOnFirstNStarts(1);
@@ -475,9 +477,9 @@ public class ServerSupervisorTests
         await supervisor.StartAsync();
         try
         {
-            await WaitUntilAsync(() => monitor.State == BrokerConnectionState.Disconnected);
-            supervisor.Connection.ShouldBe(BrokerConnectionState.Disconnected);
-            monitor.LastFailure.ShouldBeOfType<InvalidOperationException>();
+            await WaitUntilAsync(() => server.StartCount == 2);
+            monitor.State.ShouldBe(BrokerConnectionState.Connected);
+            supervisor.Connection.ShouldBe(BrokerConnectionState.Connected);
         }
         finally
         {

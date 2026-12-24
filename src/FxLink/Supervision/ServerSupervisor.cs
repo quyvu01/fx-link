@@ -33,8 +33,10 @@ public class ServerSupervisor(
 
     /// <summary>
     /// Whether the broker can be reached. A second axis next to <see cref="ServerHealth"/>: a connector that
-    /// recovers by itself goes disconnected and back without ever being restarted. The transports report it; the
-    /// supervisor reports a connector that has faulted.
+    /// recovers by itself goes disconnected and back without ever being restarted. Only the transports report it,
+    /// because only they can tell a broker that cannot be reached from a connector that faulted for another reason
+    /// (a wrong declaration, a revoked permission): the supervisor restarts the second kind and says nothing about
+    /// the broker.
     /// </summary>
     public BrokerConnectionState Connection => connection?.State ?? BrokerConnectionState.Unknown;
 
@@ -164,7 +166,7 @@ public class ServerSupervisor(
             {
                 await HandleServerFailureAsync(state, ex);
             }
-        });
+        }, cts.Token);
     }
 
     private async Task HandleServerFailureAsync(SupervisedServerState state, Exception exception)
@@ -172,9 +174,6 @@ public class ServerSupervisor(
         state.LastException = exception;
         state.LastFailureTime = DateTime.UtcNow;
         state.ConsecutiveFailures++;
-
-        // A connector that has faulted is not talking to the broker, whatever the directive decides next.
-        connection?.ReportDisconnected(exception);
 
         var directive = _options.GetDirective(exception);
 

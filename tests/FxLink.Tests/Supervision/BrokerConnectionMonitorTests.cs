@@ -98,4 +98,43 @@ public class BrokerConnectionMonitorTests
         await Should.ThrowAsync<BrokerUnavailableException>(
             none.RunAsync(() => throw new InvalidOperationException(), InvalidOperationIsAnOutage));
     }
+
+    [Fact]
+    public async Task A_start_that_fails_because_the_broker_is_unreachable_is_reported_and_rethrown_unchanged()
+    {
+        var monitor = new BrokerConnectionMonitor();
+        var original = new InvalidOperationException("cannot connect");
+
+        var thrown = await Should.ThrowAsync<InvalidOperationException>(
+            monitor.ObserveStartAsync(() => throw original, InvalidOperationIsAnOutage, CancellationToken.None));
+
+        thrown.ShouldBeSameAs(original);
+        monitor.State.ShouldBe(BrokerConnectionState.Disconnected);
+    }
+
+    [Fact]
+    public async Task A_start_that_fails_for_another_reason_says_nothing_about_the_broker()
+    {
+        var monitor = new BrokerConnectionMonitor();
+        monitor.ReportConnected();
+
+        await Should.ThrowAsync<FormatException>(monitor.ObserveStartAsync(() => throw new FormatException(),
+            InvalidOperationIsAnOutage, CancellationToken.None));
+
+        monitor.State.ShouldBe(BrokerConnectionState.Connected);
+    }
+
+    [Fact]
+    public async Task A_start_ended_by_cancellation_is_no_outage()
+    {
+        var monitor = new BrokerConnectionMonitor();
+        monitor.ReportConnected();
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Should.ThrowAsync<InvalidOperationException>(monitor.ObserveStartAsync(
+            () => throw new InvalidOperationException("stopping"), InvalidOperationIsAnOutage, cts.Token));
+
+        monitor.State.ShouldBe(BrokerConnectionState.Connected);
+    }
 }

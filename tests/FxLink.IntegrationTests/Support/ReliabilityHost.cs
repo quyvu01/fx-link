@@ -96,11 +96,12 @@ public sealed class ReliabilityHost : IAsyncDisposable
     // configureServices registers what the application owns (its DbContext, the objects tests assert on) and gets the
     // connection string of the test's database; configureFxLink is the AddFxLink callback. Pass an environment to start
     // another instance on the same virtual host and database, and brokerHost/brokerPort to reach the broker through
-    // something other than its own address (a proxy that can cut the connection).
+    // something other than its own address (a proxy that can cut the connection). With waitUntilReady false it returns
+    // without waiting for the broker, for a test that starts while the broker is unreachable.
     public static async Task<ReliabilityHost> StartAsync(Action<IServiceCollection, string> configureServices,
         Action<IConfigurator> configureFxLink, Func<IServiceProvider, Task> initialize = null,
         Action<IRabbitMqConfigurator> configureRabbitMq = null, ReliabilityEnvironment environment = null,
-        string brokerHost = null, int? brokerPort = null)
+        string brokerHost = null, int? brokerPort = null, bool waitUntilReady = true)
     {
         var owns = environment is null;
         environment ??= await ReliabilityEnvironment.CreateAsync();
@@ -123,7 +124,7 @@ public sealed class ReliabilityHost : IAsyncDisposable
         try
         {
             if (initialize is not null) await initialize(host.Services);
-            await host.StartHostedServicesAsync();
+            await host.StartHostedServicesAsync(waitUntilReady);
         }
         catch
         {
@@ -134,7 +135,7 @@ public sealed class ReliabilityHost : IAsyncDisposable
         return host;
     }
 
-    private async Task StartHostedServicesAsync()
+    private async Task StartHostedServicesAsync(bool waitUntilReady)
     {
         foreach (var hosted in Services.GetServices<IHostedService>())
         {
@@ -142,7 +143,8 @@ public sealed class ReliabilityHost : IAsyncDisposable
             _started.Add(hosted);
         }
 
-        await Services.GetRequiredService<IMessageBrokerConnector>().ReadyAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        if (waitUntilReady)
+            await Services.GetRequiredService<IMessageBrokerConnector>().ReadyAsync().WaitAsync(TimeSpan.FromSeconds(30));
     }
 
     // Names of the queues in this host's virtual host.

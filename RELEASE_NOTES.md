@@ -51,14 +51,16 @@ against 4.1.0. Everything else is additive.
   attempt at the message, and after `MaxAttemptsBeforeDeadLetter` (5) dead-lettered it for good, so a broker gone for a
   few seconds (about 10 with the default poll) lost everything committed meanwhile. Now one place, the new
   `IBrokerConnectionMonitor` (state: `Unknown`, `Connected`, `Disconnected`), knows whether the broker can be reached.
-  The supervisor reports a connector that has faulted, and every transport reports what it learns from its own events
-  (RabbitMQ and NATS connection events) and from every send and receive it makes (all four). A send that fails because
+  Every transport reports what it learns from its own events (RabbitMQ and NATS connection events), from every send
+  and receive it makes (all four), and from a start that fails because the broker cannot be reached. The supervisor
+  does not report: it restarts a connector that faulted, and a connector can fault for a wrong declaration or a revoked
+  permission with the broker perfectly reachable. A send that fails because
   the broker cannot be reached, or because the topic or queue it needs is missing or disabled, is raised by every
   transport as one exception type, `BrokerUnavailableException` (the original is inside), and is kept without counting
   an attempt, even when it is the only message waiting. While the monitor says `Disconnected` the dispatcher tries one
   partition per tick as a probe, and sends everything again when it goes through. A send that takes longer than the new
   `SendTimeout` (30 seconds by default) is cancelled and treated the same way. One message that keeps failing on its own
-  is still dead-lettered. `ServerSupervisor` gets a `Connection` property for the same state.
+  is still dead-lettered. `ServerSupervisor` gets a read-only `Connection` property for the same state.
 - **Supervision:** the four transport supervisor workers were copies of each other; they are one
   `ConnectorSupervisorWorker` now, and the supervisor can be given the monitor.
 - **Outbox ordering:** the messages one handler published together could be sent in another order than it published them

@@ -45,7 +45,10 @@ internal sealed class ServiceBusTransportClient(
     // accepts the session.
     public string ReplySessionId { get; } = Guid.NewGuid().ToString("N");
 
-    public async Task StartAsync(CancellationToken cancellationToken = default)
+    public Task StartAsync(CancellationToken cancellationToken = default) =>
+        _monitor.ObserveStartAsync(() => StartCoreAsync(cancellationToken), ServiceBusFailures.IsBrokerUnavailable, cancellationToken);
+
+    private async Task StartCoreAsync(CancellationToken cancellationToken)
     {
         _ready.Reset();
         var topology = topologyBuilder.Build();
