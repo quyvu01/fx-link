@@ -47,6 +47,15 @@ against 4.1.0. Everything else is additive.
 - **Outbox:** the dispatcher used one `IOutboxStore` for all partitions at the same time. With EF Core that is one
   `DbContext` shared by several tasks; it failed with "A second operation was started" and sent messages again. Each
   partition now has a scope of its own.
+- **Outbox and a broker outage:** the dispatcher counted a send that failed because the broker was unreachable as an
+  attempt at the message, and after `MaxAttemptsBeforeDeadLetter` (5) dead-lettered it for good, so a broker gone for a
+  few seconds (about 10 with the default poll) lost everything committed meanwhile. Now the dispatcher waits while the
+  broker is unavailable (`IBrokerAvailability`, implemented for RabbitMQ), counts no attempt when several different
+  messages fail in a row with nothing sent in between, and cancels a send that takes longer than the new
+  `SendTimeout` (30 seconds by default). One message that keeps failing on its own is still dead-lettered.
+- **Outbox ordering:** the messages one handler published together could be sent in another order than it published them
+  (EF Core sorts the rows of one `SaveChanges` by key, and the outbox row ids were random inside a millisecond). The ids
+  now increase in the order they are made.
 - **In-memory transport:** messages published in a burst could be lost.
 - **NATS:** the schedule time is formatted with the invariant culture.
 - **SQS:** consumers are null-safe with the collections of AWSSDK 4.

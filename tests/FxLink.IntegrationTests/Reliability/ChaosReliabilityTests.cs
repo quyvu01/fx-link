@@ -129,11 +129,10 @@ public class ChaosReliabilityTests
         second.Errors.Entries.ShouldBeEmpty();
     }
 
-    // Fails today, which is the finding: the dispatcher counts a publish that fails because the broker is unreachable as
-    // an attempt at the message, and after MaxAttemptsBeforeDeadLetter (5) it dead-letters the message for good. A broker
-    // that is gone for a few seconds (3 s with a 50 ms poll; about 10 s with the default 2 s poll) turns every message
-    // committed meanwhile into a dead letter that is never sent. Enable it together with the fix.
-    [Fact(Skip = "Known bug: a short broker outage dead-letters the outbox messages for good (see the comment above).")]
+    // Regression: the dispatcher counted a send that failed because the broker was unreachable as an attempt at the
+    // message, and after five of them dead-lettered it for good, so a few seconds without a broker lost everything
+    // committed meanwhile.
+    [Fact]
     public async Task A_message_committed_while_the_broker_is_unreachable_is_sent_when_it_comes_back()
     {
         var delivered = new Delivered();

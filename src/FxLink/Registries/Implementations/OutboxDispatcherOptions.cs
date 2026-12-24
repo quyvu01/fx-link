@@ -10,6 +10,7 @@ internal sealed class OutboxDispatcherOptions : IOutboxDispatcherOptions
     public TimeSpan LeaseDuration { get; set; } = TimeSpan.FromSeconds(30);
     public TimeSpan LeaseRenewInterval { get; set; } = TimeSpan.FromSeconds(10);
     public int MaxAttemptsBeforeDeadLetter { get; set; } = 5;
+    public TimeSpan SendTimeout { get; set; } = TimeSpan.FromSeconds(30);
     public int MaxMessagesPerPartitionPerTick { get; set; } = 50;
     public int MaxPartitionsPerTick { get; set; } = 20;
 

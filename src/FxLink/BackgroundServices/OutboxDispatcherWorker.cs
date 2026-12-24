@@ -43,10 +43,25 @@ internal sealed class OutboxDispatcherWorker(
 
     private async Task RunStoreLoopAsync(Type messageType, CancellationToken stoppingToken)
     {
+        var failures = new FailureStreak();
+        var pausedForBroker = false;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
+                // A broker that is down is not a reason to try the messages and count it against them: wait for it.
+                if (serviceProvider.GetService<IMessageBrokerConnector>() is IBrokerAvailability { IsAvailable: false })
+                {
+                    if (!pausedForBroker)
+                        logger.LogWarning("The broker is unavailable; the outbox waits and keeps its messages");
+                    pausedForBroker = true;
+                    await Task.Delay(outboxDispatcherOptions.PollInterval, stoppingToken);
+                    continue;
+                }
+
+                if (pausedForBroker) logger.LogInformation("The broker is available again; the outbox sends again");
+                pausedForBroker = false;
+
                 IReadOnlyList<Guid> partitionKeys;
                 using (var scope = serviceProvider.CreateScope())
                 {
@@ -58,7 +73,7 @@ internal sealed class OutboxDispatcherWorker(
                 // Partitions run in parallel, so each gets a scope of its own: a scope-aware backend (an EF Core
                 // DbContext) is not safe to share between concurrent operations.
                 await Task.WhenAll(partitionKeys.Select(key =>
-                    DispatchPartitionInScopeAsync(messageType, key, stoppingToken)));
+                    DispatchPartitionInScopeAsync(messageType, key, failures, stoppingToken)));
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -80,16 +95,16 @@ internal sealed class OutboxDispatcherWorker(
         }
     }
 
-    private async Task DispatchPartitionInScopeAsync(Type messageType, Guid partitionKey,
+    private async Task DispatchPartitionInScopeAsync(Type messageType, Guid partitionKey, FailureStreak failures,
         CancellationToken stoppingToken)
     {
         using var scope = serviceProvider.CreateScope();
         var (store, leases) = ResolveStore(scope.ServiceProvider, messageType);
-        await DispatchPartitionAsync(store, leases, partitionKey, stoppingToken);
+        await DispatchPartitionAsync(store, leases, partitionKey, failures, stoppingToken);
     }
 
     private async Task DispatchPartitionAsync(IOutboxStore store, IPartitionLeaseStore leases, Guid partitionKey,
-        CancellationToken stoppingToken)
+        FailureStreak failures, CancellationToken stoppingToken)
     {
         var version = await leases.TryAcquireAsync(partitionKey, _instanceId, outboxDispatcherOptions.LeaseDuration,
             stoppingToken);
@@ -115,7 +130,7 @@ internal sealed class OutboxDispatcherWorker(
                     lastRenewal = DateTime.UtcNow;
                 }
 
-                if (!await TryDispatchOneAsync(store, message, leasesVersion, stoppingToken))
+                if (!await TryDispatchOneAsync(store, message, leasesVersion, failures, stoppingToken))
                     return; // either fencing rejected the write, or ordering requires stopping here
             }
         }
@@ -129,15 +144,42 @@ internal sealed class OutboxDispatcherWorker(
     // either the lease is gone (fencing rejected a Mark*Async call) or a message failed and hasn't
     // hit the poison threshold yet, so it must be retried in place next tick to preserve ordering.
     private async Task<bool> TryDispatchOneAsync(IOutboxStore store, OutboxMessage message, long leaseVersion,
-        CancellationToken stoppingToken)
+        FailureStreak failures, CancellationToken stoppingToken)
     {
         try
         {
-            await rowSender.SendAsync(message, stoppingToken);
+            using var sendTimeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            sendTimeout.CancelAfter(outboxDispatcherOptions.SendTimeout);
+            try
+            {
+                await rowSender.SendAsync(message, sendTimeout.Token);
+            }
+            catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
+            {
+                throw new TimeoutException(
+                    $"Sending the outbox message took longer than {outboxDispatcherOptions.SendTimeout}.");
+            }
+
+            failures.Succeeded();
             return await store.MarkDispatchedAsync(message.Id, leaseVersion, stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            throw; // the host is stopping; that is no failure of the message
         }
         catch (Exception ex)
         {
+            // Several different messages failing one after another with nothing sent in between is the broker (or
+            // the network to it) being gone, not each message being at fault. Counting those as attempts would
+            // dead-letter, for good, everything that was committed during the outage.
+            if (failures.Failed(message.Id))
+            {
+                logger.LogWarning(ex,
+                    "Sending outbox message {MessageId} failed, as did other messages just before it and nothing was " +
+                    "sent since: treating it as the broker being unavailable, not counting an attempt", message.Id);
+                return false;
+            }
+
             var attempts = message.AttemptCount + 1;
             logger.LogError(ex, "Failed to dispatch outbox message {MessageId} (attempt {Attempt})", message.Id,
                 attempts);
@@ -156,6 +198,29 @@ internal sealed class OutboxDispatcherWorker(
             // Poison: dead-letter it so it stops blocking everything behind it in this partition,
             // then let the caller continue on to the next message.
             return await store.MarkDeadLetteredAsync(message.Id, leaseVersion, ex.Message, stoppingToken);
+        }
+    }
+
+    // The messages that have failed since anything was last sent. Two different ones mean it is not one message that is
+    // wrong. One message failing over and over (a poison message) stays one, so it still reaches the dead letters.
+    private sealed class FailureStreak
+    {
+        private readonly object _gate = new();
+        private readonly HashSet<Guid> _failedSinceLastSend = [];
+
+        public void Succeeded()
+        {
+            lock (_gate) _failedSinceLastSend.Clear();
+        }
+
+        // True when this failure, with the ones before it, looks like an outage.
+        public bool Failed(Guid messageId)
+        {
+            lock (_gate)
+            {
+                _failedSinceLastSend.Add(messageId);
+                return _failedSinceLastSend.Count >= 2;
+            }
         }
     }
 }
