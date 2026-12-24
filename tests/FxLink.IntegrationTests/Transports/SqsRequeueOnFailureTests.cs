@@ -20,7 +20,7 @@ namespace FxLink.IntegrationTests.Transports;
 [Trait("Broker", "Sqs")]
 public class SqsRequeueOnFailureTests
 {
-    private const string LocalStackServiceUrl = "http://localhost:4567";
+    private static string LocalStackServiceUrl => SqsBroker.Url;
 
     private static ServiceProvider BuildProvider(Action<ISqsConfigurator> configure)
     {
@@ -48,7 +48,7 @@ public class SqsRequeueOnFailureTests
 
     private static async Task RunAsync(Action<ISqsConfigurator> configure, Func<Guid, string, Task> assert)
     {
-        await LocalBrokers.RequireAsync("localhost", 4567, "LocalStack (SNS and SQS)");
+        await SqsBroker.EnsureAsync();
 
         await using var provider = BuildProvider(configure);
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

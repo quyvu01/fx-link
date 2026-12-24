@@ -25,7 +25,7 @@ namespace FxLink.IntegrationTests.Transports;
 [Trait("Broker", "Sqs")]
 public class SqsLifecycleTests
 {
-    private const string LocalStackServiceUrl = "http://localhost:4567";
+    private static string LocalStackServiceUrl => SqsBroker.Url;
 
     private static ServiceProvider BuildProvider()
     {
@@ -52,7 +52,7 @@ public class SqsLifecycleTests
     [Fact]
     public async Task A_server_can_be_stopped_and_started_again_without_duplicating_queue_subscriptions()
     {
-        await LocalBrokers.RequireAsync("localhost", 4567, "LocalStack (SNS and SQS)");
+        await SqsBroker.EnsureAsync();
 
         await using var provider = BuildProvider();
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();

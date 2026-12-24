@@ -38,6 +38,24 @@ internal sealed class SqsClient(
     // against its messages. Null when the host registered none.
     private readonly IBrokerConnectionMonitor _monitor = serviceProvider.GetService<IBrokerConnectionMonitor>();
 
+    // Publishing goes to SNS and receiving to SQS: two services that can be down one without the other. A receive that
+    // works therefore says nothing about a publish that does not, so it only lifts an outage that a receive reported.
+    private volatile bool _receiveReportedOutage;
+
+    private void ReceiveFailed(Exception ex)
+    {
+        if (!SqsFailures.IsBrokerUnavailable(ex)) return;
+        _receiveReportedOutage = true;
+        _monitor?.ReportDisconnected(ex);
+    }
+
+    private void ReceiveSucceeded()
+    {
+        if (!_receiveReportedOutage) return;
+        _receiveReportedOutage = false;
+        _monitor?.ReportConnected();
+    }
+
     // Populated by StartAsync, read by PublishAsync/the poll loop below — one SNS topic per
     // message type is the fan-out point (mirrors RabbitMq's fanout exchange), one SQS queue per
     // consumer type is what each poll loop reads from.
@@ -325,7 +343,7 @@ internal sealed class SqsClient(
             }
             catch (Exception ex)
             {
-                if (SqsFailures.IsBrokerUnavailable(ex)) _monitor?.ReportDisconnected(ex);
+                ReceiveFailed(ex);
 
                 // A transient AWS API failure must not silently kill this fire-and-forget loop
                 // forever — log and retry after a short delay instead.
@@ -342,7 +360,7 @@ internal sealed class SqsClient(
                 continue;
             }
 
-            _monitor?.ReportConnected();
+            ReceiveSucceeded();
 
             // AWSSDK 4 leaves an empty collection null instead of empty.
             if (response.Messages is not { Count: > 0 }) continue;
@@ -452,6 +470,7 @@ internal sealed class SqsClient(
             }
             catch (Exception ex)
             {
+                ReceiveFailed(ex);
                 _logger.LogWarning(ex, "ReceiveMessage failed for reply queue {QueueUrl}; retrying", queueUrl);
                 try
                 {
@@ -465,7 +484,7 @@ internal sealed class SqsClient(
                 continue;
             }
 
-            _monitor?.ReportConnected();
+            ReceiveSucceeded();
 
             // AWSSDK 4 leaves an empty collection null instead of empty.
             if (response.Messages is not { Count: > 0 }) continue;

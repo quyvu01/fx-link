@@ -47,7 +47,7 @@ public class SqsReceiveEndpointTests
     [Fact]
     public async Task The_queue_of_an_AutoDeleteOnIdle_endpoint_is_deleted_when_the_instance_stops()
     {
-        await LocalBrokers.RequireAsync("localhost", 4567, "LocalStack (SNS and SQS)");
+        await SqsBroker.EnsureAsync();
 
         var services = new ServiceCollection();
         services.AddLogging();
@@ -55,7 +55,7 @@ public class SqsReceiveEndpointTests
         {
             opts.AddSqs(c => c.Region(RegionEndpoint.USEast1, credential =>
             {
-                credential.ServiceUrl("http://localhost:4567");
+                credential.ServiceUrl(SqsBroker.Url);
                 credential.AccessKeyId("test");
                 credential.SecretAccessKey("test");
             }));
@@ -66,7 +66,7 @@ public class SqsReceiveEndpointTests
         });
         await using var provider = services.BuildServiceProvider();
         using var sqs = new AmazonSQSClient("test", "test",
-            new AmazonSQSConfig { ServiceURL = "http://localhost:4567", AuthenticationRegion = "us-east-1" });
+            new AmazonSQSConfig { ServiceURL = SqsBroker.Url, AuthenticationRegion = "us-east-1" });
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();
 
         using var cts = new CancellationTokenSource();

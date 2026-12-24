@@ -63,7 +63,7 @@ public class SqsRoutingSlipEventDestinationTests
             {
                 c.Region(RegionEndpoint.USEast1, credential =>
                 {
-                    credential.ServiceUrl("http://localhost:4567");
+                    credential.ServiceUrl(SqsBroker.Url);
                     credential.AccessKeyId("test");
                     credential.SecretAccessKey("test");
                 });
@@ -78,7 +78,7 @@ public class SqsRoutingSlipEventDestinationTests
     [Fact]
     public async Task Every_consumer_of_the_events_receives_the_events_of_every_subscribed_slip()
     {
-        await LocalBrokers.RequireAsync("localhost", 4567, "LocalStack (SNS and SQS)");
+        await SqsBroker.EnsureAsync();
 
         await using var provider = BuildProvider();
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();
@@ -110,7 +110,8 @@ public class SqsRoutingSlipEventDestinationTests
             await Polling.WaitUntilAsync(() =>
                 new[] { alphaSlip, betaSlip }.All(slip =>
                     EventsOfAlphaConsumer.Received.Count(e => e.TrackingNumber == slip) == 2 &&
-                    EventsOfBetaConsumer.Received.Count(e => e.TrackingNumber == slip) == 2));
+                    EventsOfBetaConsumer.Received.Count(e => e.TrackingNumber == slip) == 2),
+                TimeSpan.FromSeconds(60)); // LocalStack long-polls up to 20s per receive
             await Task.Delay(500); // a duplicate would have arrived by now
 
             foreach (var received in new[] { EventsOfAlphaConsumer.Received, EventsOfBetaConsumer.Received })

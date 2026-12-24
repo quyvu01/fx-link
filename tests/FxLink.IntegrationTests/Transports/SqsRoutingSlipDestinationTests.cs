@@ -60,7 +60,7 @@ public class SqsRoutingSlipDestinationTests
             {
                 c.Region(RegionEndpoint.USEast1, credential =>
                 {
-                    credential.ServiceUrl("http://localhost:4567");
+                    credential.ServiceUrl(SqsBroker.Url);
                     credential.AccessKeyId("test");
                     credential.SecretAccessKey("test");
                 });
@@ -75,7 +75,7 @@ public class SqsRoutingSlipDestinationTests
     [Fact]
     public async Task Each_addressed_step_reaches_only_the_activity_registered_for_its_uri()
     {
-        await LocalBrokers.RequireAsync("localhost", 4567, "LocalStack (SNS and SQS)");
+        await SqsBroker.EnsureAsync();
 
         await using var provider = BuildProvider();
         var connector = provider.GetRequiredService<IMessageBrokerConnector>();
