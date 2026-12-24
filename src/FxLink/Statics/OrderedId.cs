@@ -1,13 +1,14 @@
 namespace FxLink.Statics;
 
 // A version 7 GUID that is also strictly increasing inside this process: the 12 bits after the millisecond timestamp
-// are a counter, so two ids made in the same millisecond still compare in the order they were made.
+// are a counter, so two ids made in the same millisecond still compare in the order they were made. "Ordered", not
+// "sequential": the ids are far apart, only their order is guaranteed, and only within one process.
 //
 // The outbox needs this. EF Core sorts the rows of one SaveChanges by primary key, and the identity column that
 // orders dispatch is assigned in that order, so with ids that are random inside a millisecond (Guid.NewGuid, or
 // Guid.CreateVersion7 which only orders across milliseconds) the messages a handler published together could be sent
 // in a different order than it published them.
-internal static class MonotonicId
+internal static class OrderedId
 {
     private static readonly object Gate = new();
     private static long _lastMilliseconds;
