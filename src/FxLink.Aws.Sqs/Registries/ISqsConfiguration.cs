@@ -10,4 +10,5 @@ internal interface ISqsConfiguration
     string ServiceUrl { get; }
     int MaxReceiveCount { get; }
     TimeSpan? RequeueOnFailureDelay { get; }
+    Func<string, string, bool> AllowTransportHeader { get; }
 }

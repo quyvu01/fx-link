@@ -1,7 +1,10 @@
 using System.Text.Json;
 using Amazon.SQS.Model;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using FxLink.Abstractions;
 using FxLink.Aws.Sqs.Abstractions;
+using FxLink.Aws.Sqs.Registries;
 using FxLink.Statics;
 using FxLink.Configurators;
 using FxLink.Contexts;
@@ -13,7 +16,8 @@ namespace FxLink.Aws.Sqs.Implementations;
 /// Default IDelayMessageProvider for FxLink.Aws.Sqs, backed by SQS's native
 /// SendMessageRequest.DelaySeconds. Registered via IConfigurator.UseSqsDelayScheduler().
 /// </summary>
-internal sealed class SqsDelayMessageProvider(ISqsClient client, ISqsConnection sqsConnection) : IDelayMessageProvider
+internal sealed class SqsDelayMessageProvider(ISqsClient client, ISqsConnection sqsConnection,
+    IServiceProvider serviceProvider) : IDelayMessageProvider
 {
     // SQS's own hard limit — unlike RabbitMq's delayed-message-exchange plugin, there is no way
     // to ask SQS for a longer delay short of scheduling a normal (non-delayed) publish yourself
@@ -41,15 +45,18 @@ internal sealed class SqsDelayMessageProvider(ISqsClient client, ISqsConnection 
         var envelope = new Envelope<TMessage>(message, context);
         var serializedMessage = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
 
+        var attributes = SqsMessageAttributes.Create(typeof(TMessage).AssemblyQualifiedName, null,
+                serviceProvider.GetService<ITransportHeaderBuilder>()?.Build(context),
+                serviceProvider.GetService<ISqsConfiguration>()?.AllowTransportHeader,
+                serviceProvider.GetService<ILogger<SqsDelayMessageProvider>>())
+            .ToDictionary(a => a.Key, a => new MessageAttributeValue { DataType = "String", StringValue = a.Value });
+
         await Task.WhenAll(queueUrls.Select(queueUrl => sqsConnection.Sqs.SendMessageAsync(new SendMessageRequest
         {
             QueueUrl = queueUrl,
             MessageBody = serializedMessage,
             DelaySeconds = delaySeconds,
-            MessageAttributes = new Dictionary<string, MessageAttributeValue>
-            {
-                ["MessageType"] = new() { DataType = "String", StringValue = typeof(TMessage).AssemblyQualifiedName }
-            }
+            MessageAttributes = attributes
         }, cancellationToken)));
     }
 }

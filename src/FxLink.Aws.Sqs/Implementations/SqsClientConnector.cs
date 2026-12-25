@@ -6,6 +6,7 @@ using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Entities;
 using FxLink.Aws.Sqs.Abstractions;
+using FxLink.Aws.Sqs.Registries;
 using FxLink.Statics;
 using FxLink.Wrappers;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +32,7 @@ internal sealed class SqsClientConnector<TMessage>(
 {
     private readonly ILogger _logger = serviceProvider.GetService<ILogger<SqsClientConnector<TMessage>>>();
     private readonly IDelayMessageProvider _delayMessageProvider = serviceProvider.GetService<IDelayMessageProvider>();
+    private readonly ITransportHeaderBuilder _headerBuilder = serviceProvider.GetService<ITransportHeaderBuilder>();
 
     public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
     {
@@ -72,10 +74,10 @@ internal sealed class SqsClientConnector<TMessage>(
             {
                 QueueUrl = replyQueueUrl,
                 MessageBody = serializedMessage,
-                MessageAttributes = new Dictionary<string, MessageAttributeValue>
-                {
-                    ["MessageType"] = new() { DataType = "String", StringValue = messageTypeName }
-                }
+                MessageAttributes = SqsMessageAttributes.Create(messageTypeName, null, _headerBuilder?.Build(context),
+                        serviceProvider.GetService<ISqsConfiguration>()?.AllowTransportHeader, _logger)
+                    .ToDictionary(a => a.Key, a => new MessageAttributeValue
+                        { DataType = "String", StringValue = a.Value })
             }, token);
             return;
         }
@@ -88,7 +90,8 @@ internal sealed class SqsClientConnector<TMessage>(
         if (DestinationName.Of(message) is { } destination)
             await DestinationListenerCheck.WarnWhenUnlistenedAsync(_logger, "SQS", topicArn, destination, async () =>
                 (await sqsConnection.Sns.ListSubscriptionsByTopicAsync(topicArn, token)).Subscriptions.Count > 0);
-        await client.PublishAsync(topicArn, serializedMessage, messageTypeName, replyToQueueUrl, token);
+        await client.PublishAsync(topicArn, serializedMessage, messageTypeName, replyToQueueUrl,
+            _headerBuilder?.Build(context), token);
     }
 
     public override async Task ProcessMessageReceivedAsync(Message message, Type consumerType,

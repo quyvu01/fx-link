@@ -541,18 +541,16 @@ internal sealed class SqsClient(
         _queueUrlsByMessageType.GetValueOrDefault((messageType, destination), []);
 
     public Task PublishAsync(string topicArn, string messageBody, string messageTypeName,
-        string replyToQueueUrl = null, CancellationToken token = default)
+        string replyToQueueUrl = null, IReadOnlyDictionary<string, string> headers = null,
+        CancellationToken token = default)
     {
-        var attributes = new Dictionary<string, Amazon.SimpleNotificationService.Model.MessageAttributeValue>
-        {
-            // Read back on receive to resolve which IClientConnector<TMessage>/IConsumerConnector<TMessage>
-            // to dispatch into — survives SNS->SQS delivery because RawMessageDelivery is enabled
-            // on every subscription (see SubscribeQueueToTopicAsync).
-            ["MessageType"] = new() { DataType = "String", StringValue = messageTypeName }
-        };
-        if (replyToQueueUrl is { Length: > 0 })
-            attributes["ReplyTo"] = new Amazon.SimpleNotificationService.Model.MessageAttributeValue
-                { DataType = "String", StringValue = replyToQueueUrl };
+        // The message type is read back on receive to resolve which IClientConnector<TMessage>/IConsumerConnector<TMessage>
+        // to dispatch into, and survives SNS->SQS delivery because RawMessageDelivery is enabled on every
+        // subscription (see SubscribeQueueToTopicAsync). The headers are for readers that do not use FxLink.
+        var attributes = SqsMessageAttributes.Create(messageTypeName, replyToQueueUrl, headers,
+            serviceProvider.GetService<ISqsConfiguration>()?.AllowTransportHeader, _logger)
+            .ToDictionary(a => a.Key, a => new Amazon.SimpleNotificationService.Model.MessageAttributeValue
+                { DataType = "String", StringValue = a.Value });
 
         return _monitor.RunAsync(() => sqsConnection.Sns.PublishAsync(new PublishRequest
         {

@@ -8,7 +8,8 @@ internal sealed class SqsConfiguration(
     RegionEndpoint awsRegion,
     string serviceUrl,
     int maxReceiveCount,
-    TimeSpan? requeueOnFailureDelay)
+    TimeSpan? requeueOnFailureDelay,
+    Func<string, string, bool> allowTransportHeader = null)
     : ISqsConfiguration
 {
     public string AwsAccessKeyId { get; } = awsAccessKeyId;
@@ -17,4 +18,5 @@ internal sealed class SqsConfiguration(
     public string ServiceUrl { get; } = serviceUrl;
     public int MaxReceiveCount { get; } = maxReceiveCount;
     public TimeSpan? RequeueOnFailureDelay { get; } = requeueOnFailureDelay;
+    public Func<string, string, bool> AllowTransportHeader { get; } = allowTransportHeader;
 }

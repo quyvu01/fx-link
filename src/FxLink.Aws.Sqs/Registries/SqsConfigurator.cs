@@ -8,6 +8,7 @@ internal sealed class SqsConfigurator : ISqsConfigurator
     internal ISqsCredential Credential { get; } = new SqsCredential();
     internal int MaxReceiveCountValue { get; private set; } = 5;
     internal TimeSpan? RequeueOnFailureDelayValue { get; private set; }
+    internal Func<string, string, bool> AllowTransportHeaderValue { get; private set; }
 
     public void Region(RegionEndpoint region, Action<ISqsCredential> configure = null)
     {
@@ -27,5 +28,11 @@ internal sealed class SqsConfigurator : ISqsConfigurator
         ArgumentOutOfRangeException.ThrowIfLessThan(delay, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(delay, TimeSpan.FromHours(12)); // SQS visibility timeout limit
         RequeueOnFailureDelayValue = delay;
+    }
+
+    public void AllowTransportHeader(Func<string, string, bool> allow)
+    {
+        ArgumentNullException.ThrowIfNull(allow);
+        AllowTransportHeaderValue = allow;
     }
 }

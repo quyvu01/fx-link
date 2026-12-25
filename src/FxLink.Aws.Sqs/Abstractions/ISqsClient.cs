@@ -16,7 +16,7 @@ internal interface ISqsClient
     // attribute so the responding side knows where to send its reply back to (see
     // SqsClientConnector<TMessage>.ProcessMessageReceivedAsync's ReplyTo handling).
     Task PublishAsync(string topicArn, string messageBody, string messageTypeName, string replyToQueueUrl = null,
-        CancellationToken token = default);
+        IReadOnlyDictionary<string, string> headers = null, CancellationToken token = default);
 
     // SNS PublishRequest has no per-message delay — only SQS's own SendMessageRequest.DelaySeconds
     // does. A delayed publish has to bypass the topic and go directly to every queue that would
