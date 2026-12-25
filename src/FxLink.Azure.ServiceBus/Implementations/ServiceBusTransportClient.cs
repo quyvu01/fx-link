@@ -269,15 +269,9 @@ internal sealed class ServiceBusTransportClient(
     public async Task PublishAsync(string topic, string messageBody, string messageTypeName,
         OutgoingOptions options = default, CancellationToken token = default)
     {
-        var message = new ServiceBusMessage(messageBody)
-        {
-            ContentType = "application/json",
-            ApplicationProperties =
-            {
-                // Read back on receive to resolve which IClientConnector<TMessage> to dispatch into.
-                [ServiceBusConstants.MessageTypeProperty] = messageTypeName
-            }
-        };
+        var message = new ServiceBusMessage(messageBody) { ContentType = "application/json" };
+        CopyHeaders(message, options.Headers, messageTypeName);
+        if (options.CorrelationId is { } correlationId) message.CorrelationId = correlationId.ToString("D");
         if (options.MessageId is { } id) message.MessageId = id.ToString();
         if (options.IsRequest)
         {
@@ -293,17 +287,22 @@ internal sealed class ServiceBusTransportClient(
             ServiceBusFailures.IsBrokerUnavailable);
     }
 
-    public async Task PublishReplyAsync(string replyQueue, string sessionId, string messageBody,
-        string messageTypeName, CancellationToken token = default)
+    // What FxLink itself reads goes last, so that an exposed header can't replace it. The message type is read back on
+    // receive to resolve which IClientConnector<TMessage> to dispatch into.
+    private static void CopyHeaders(ServiceBusMessage message, IReadOnlyDictionary<string, string> headers,
+        string messageTypeName)
     {
-        var message = new ServiceBusMessage(messageBody)
-        {
-            ContentType = "application/json", SessionId = sessionId,
-            ApplicationProperties =
-            {
-                [ServiceBusConstants.MessageTypeProperty] = messageTypeName
-            }
-        };
+        if (headers is not null)
+            foreach (var (name, value) in headers)
+                message.ApplicationProperties[name] = value;
+        message.ApplicationProperties[ServiceBusConstants.MessageTypeProperty] = messageTypeName;
+    }
+
+    public async Task PublishReplyAsync(string replyQueue, string sessionId, string messageBody,
+        string messageTypeName, IReadOnlyDictionary<string, string> headers = null, CancellationToken token = default)
+    {
+        var message = new ServiceBusMessage(messageBody) { ContentType = "application/json", SessionId = sessionId };
+        CopyHeaders(message, headers, messageTypeName);
         await _monitor.RunAsync(() => GetSender(replyQueue).SendMessageAsync(message, token),
             ServiceBusFailures.IsBrokerUnavailable);
     }

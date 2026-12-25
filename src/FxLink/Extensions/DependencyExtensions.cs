@@ -39,6 +39,7 @@ public static class DependencyExtensions
         services.AddTransient(typeof(ConsumerPipelineBehaviorOrchestrator<>));
         services.AddSingleton(configurator.SupervisorOptions);
         services.AddSingleton<IBrokerConnectionMonitor, BrokerConnectionMonitor>();
+        services.AddSingleton<ITransportHeaderBuilder>(new TransportHeaderBuilder());
         
         services.AddSingleton<InMemoryResponseProcessor>();
         services.AddSingleton<IInMemoryResponseSetter>(sp => sp.GetRequiredService<InMemoryResponseProcessor>());

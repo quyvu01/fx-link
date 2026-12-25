@@ -30,6 +30,7 @@ internal sealed class ServiceBusClientConnector<TMessage>(
     : AbstractServiceBusConnector, IClientConnector<TMessage> where TMessage : class
 {
     private readonly ILogger _logger = serviceProvider.GetService<ILogger<ServiceBusClientConnector<TMessage>>>();
+    private readonly ITransportHeaderBuilder _headerBuilder = serviceProvider.GetService<ITransportHeaderBuilder>();
     private readonly IDelayMessageProvider _delayMessageProvider = serviceProvider.GetService<IDelayMessageProvider>();
 
     public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
@@ -64,6 +65,7 @@ internal sealed class ServiceBusClientConnector<TMessage>(
         var envelope = new Envelope<TMessage>(message, context);
         var serializedMessage = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
         var messageTypeName = typeof(TMessage).AssemblyQualifiedName;
+        var exposed = _headerBuilder?.Build(context);
 
         // The response leg: into the shared reply queue, addressed to the requesting instance's session.
         if (context is IResponseContext responseContext)
@@ -71,7 +73,7 @@ internal sealed class ServiceBusClientConnector<TMessage>(
             var replyQueue = responseContext.Headers.Get<string>(MessagingConstants.Headers.ReplyToKey);
             var sessionId = responseContext.Headers.Get<string>(ServiceBusConstants.ReplyToSessionKey);
             if (string.IsNullOrEmpty(replyQueue) || string.IsNullOrEmpty(sessionId)) return; // nobody to reply to
-            await client.PublishReplyAsync(replyQueue, sessionId, serializedMessage, messageTypeName, token);
+            await client.PublishReplyAsync(replyQueue, sessionId, serializedMessage, messageTypeName, exposed, token);
             return;
         }
 
@@ -90,14 +92,16 @@ internal sealed class ServiceBusClientConnector<TMessage>(
                 "A retry needs the message delivery being handled; none is in scope.");
             await client.PublishAsync(topic, serializedMessage, messageTypeName,
                 new OutgoingOptions(ScheduledEnqueueTime: DateTimeOffset.UtcNow + (delay ?? TimeSpan.Zero),
-                    TargetSubscription: scope.Subscription), token);
+                    TargetSubscription: scope.Subscription, Headers: exposed,
+                    CorrelationId: context.CorrelationId), token);
             return;
         }
 
         // Request leg and plain publish alike go through the topic; a request also names the reply queue and this
         // instance's session.
         await client.PublishAsync(topic, serializedMessage, messageTypeName,
-            new OutgoingOptions(MessageId: context.MessageId, IsRequest: context is IRequestContext), token);
+            new OutgoingOptions(MessageId: context.MessageId, IsRequest: context is IRequestContext, Headers: exposed,
+                CorrelationId: context.CorrelationId), token);
     }
 
     public override async Task ProcessMessageReceivedAsync(string body, Type consumerType, string replyTo,

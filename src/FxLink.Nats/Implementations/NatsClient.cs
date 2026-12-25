@@ -504,17 +504,33 @@ internal sealed class NatsClient(
     }
 
     public Task PublishAsync(string subject, string messageBody, string messageTypeName, Guid? messageId = null,
-        string replyTo = null, CancellationToken token = default) =>
-        SendAsync(() => PublishCoreAsync(subject, messageBody, messageTypeName, messageId, replyTo, token));
+        string replyTo = null, IReadOnlyDictionary<string, string> headers = null, CancellationToken token = default) =>
+        SendAsync(() => PublishCoreAsync(subject, messageBody, messageTypeName, messageId, replyTo, headers, token));
+
+    // The headers of the message as NATS carries them: the ones let out of the body first, then the ones FxLink
+    // itself reads, which therefore win. A NATS header value is one line (the protocol ends it at a line break), so
+    // a stack trace is joined into one.
+    // A NATS header name can't hold a space, a colon or a control character; a header named so is left out rather than
+    // failing the publish.
+    private static bool IsValidHeaderName(string name) =>
+        name.Length > 0 && name.All(c => c > ' ' && c != ':' && c < 127);
+
+    private static NatsHeaders CreateHeaders(IReadOnlyDictionary<string, string> exposed, string messageTypeName)
+    {
+        var headers = new NatsHeaders();
+        if (exposed is not null)
+            foreach (var (name, value) in exposed)
+                if (IsValidHeaderName(name))
+                    headers[name] = value.ReplaceLineEndings(" | ");
+        headers[MessageTypeHeader] = messageTypeName;
+        return headers;
+    }
 
     private async Task PublishCoreAsync(string subject, string messageBody, string messageTypeName, Guid? messageId,
-        string replyTo, CancellationToken token)
+        string replyTo, IReadOnlyDictionary<string, string> exposed, CancellationToken token)
     {
-        var headers = new NatsHeaders
-        {
-            // Read back on receive to resolve which IClientConnector<TMessage> to dispatch into.
-            [MessageTypeHeader] = messageTypeName
-        };
+        // The message type is read back on receive to resolve which IClientConnector<TMessage> to dispatch into.
+        var headers = CreateHeaders(exposed, messageTypeName);
         if (replyTo is { Length: > 0 }) headers[ReplyToHeader] = replyTo;
 
         var ack = await natsConnection.JetStream.PublishAsync(subject, messageBody,
@@ -539,11 +555,11 @@ internal sealed class NatsClient(
     }
 
     public Task PublishScheduledAsync(string targetSubject, string messageBody, string messageTypeName,
-        TimeSpan delay, CancellationToken token = default) =>
-        SendAsync(() => PublishScheduledCoreAsync(targetSubject, messageBody, messageTypeName, delay, token));
+        TimeSpan delay, IReadOnlyDictionary<string, string> headers = null, CancellationToken token = default) =>
+        SendAsync(() => PublishScheduledCoreAsync(targetSubject, messageBody, messageTypeName, delay, headers, token));
 
     private async Task PublishScheduledCoreAsync(string targetSubject, string messageBody, string messageTypeName,
-        TimeSpan delay, CancellationToken token)
+        TimeSpan delay, IReadOnlyDictionary<string, string> exposed, CancellationToken token)
     {
         if (!_supportsScheduling)
             throw new NotSupportedException(
@@ -552,22 +568,20 @@ internal sealed class NatsClient(
 
         // Rounded up to whole seconds — the schedule header only carries second precision.
         var at = DateTime.UtcNow.Add(delay).AddSeconds(1).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+        var headers = CreateHeaders(exposed, messageTypeName);
+        headers["Nats-Schedule"] = $"@at {at}";
+        headers["Nats-Schedule-Target"] = targetSubject;
         var ack = await natsConnection.JetStream.PublishAsync(
             $"{natsConfiguration.SubjectPrefix}._sched.{Guid.NewGuid():N}", messageBody,
             serializer: NatsUtf8PrimitivesSerializer<string>.Default,
-            headers: new NatsHeaders
-            {
-                ["Nats-Schedule"] = $"@at {at}",
-                ["Nats-Schedule-Target"] = targetSubject,
-                [MessageTypeHeader] = messageTypeName
-            }, cancellationToken: token);
+            headers: headers, cancellationToken: token);
         ack.EnsureSuccess();
     }
 
     public Task PublishReplyAsync(string replySubject, string messageBody, string messageTypeName,
-        CancellationToken token = default) =>
+        IReadOnlyDictionary<string, string> headers = null, CancellationToken token = default) =>
         SendAsync(async () => await natsConnection.Connection.PublishAsync(replySubject, messageBody,
-            headers: new NatsHeaders { [MessageTypeHeader] = messageTypeName },
+            headers: CreateHeaders(headers, messageTypeName),
             serializer: NatsUtf8PrimitivesSerializer<string>.Default, cancellationToken: token));
 
     public async Task StopAsync(CancellationToken cancellationToken = default)

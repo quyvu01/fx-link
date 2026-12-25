@@ -20,7 +20,7 @@ internal interface IServiceBusMessagingClient
 
     // The response leg: one message into the shared reply queue, addressed to the requester's session.
     Task PublishReplyAsync(string replyQueue, string sessionId, string messageBody, string messageTypeName,
-        CancellationToken token = default);
+        IReadOnlyDictionary<string, string> headers = null, CancellationToken token = default);
 
     // Where this instance's own requests ask for the reply: the shared queue and this instance's session.
     string ReplyQueueName { get; }
@@ -34,4 +34,8 @@ internal readonly record struct OutgoingOptions(
     bool IsRequest = false,
     DateTimeOffset? ScheduledEnqueueTime = null,
     // Restricts delivery to one subscription (see ServiceBusTopology.TargetRule) — used by retries.
-    string TargetSubscription = null);
+    string TargetSubscription = null,
+    // The headers ITransportHeaderBuilder lets out of the body, written as application properties, and the
+    // correlation id, which Service Bus has a property of its own for.
+    IReadOnlyDictionary<string, string> Headers = null,
+    Guid? CorrelationId = null);

@@ -19,21 +19,22 @@ internal interface INatsMessagingClient
     // Published through JetStream, so it completes only once the stream has persisted the message
     // (or fails) — Core NATS would fire and forget. messageId doubles as the JetStream dedup id, so
     // a retried publish of the same message (e.g. from the outbox dispatcher) within the stream's
-    // duplicate window isn't stored twice. replyTo is set on the request leg of request/response.
+    // duplicate window isn't stored twice. replyTo is set on the request leg of request/response. headers are the
+    // ones ITransportHeaderBuilder lets out of the body, written next to the message type for readers outside FxLink.
     Task PublishAsync(string subject, string messageBody, string messageTypeName, Guid? messageId = null,
-        string replyTo = null, CancellationToken token = default);
+        string replyTo = null, IReadOnlyDictionary<string, string> headers = null, CancellationToken token = default);
 
     // Delayed delivery (retry backoff, delayed publish) via NATS message scheduling: the message is
     // stored under a unique holding subject and the server republishes it to targetSubject once
     // the delay elapses. No dedup id here on purpose — a retry re-sends the same MessageId as the
     // original delivery, which JetStream would otherwise silently drop as a duplicate.
     Task PublishScheduledAsync(string targetSubject, string messageBody, string messageTypeName, TimeSpan delay,
-        CancellationToken token = default);
+        IReadOnlyDictionary<string, string> headers = null, CancellationToken token = default);
 
     // The response leg: plain Core NATS publish straight to the requester's reply subject. Not
     // persisted — like an AMQP reply queue, a response nobody is waiting for any more is just lost.
     Task PublishReplyAsync(string replySubject, string messageBody, string messageTypeName,
-        CancellationToken token = default);
+        IReadOnlyDictionary<string, string> headers = null, CancellationToken token = default);
 
     // Whether any consumer of the stream reads this subject. Only the consumers this process and others have
     // provisioned count: it is what a publish to an addressed destination checks to warn about a lost message.

@@ -27,6 +27,7 @@
         <InternalsVisibleTo Include="FxLink.Azure.ServiceBus"/>
         <InternalsVisibleTo Include="FxLink.EntityFramework"/>
         <InternalsVisibleTo Include="FxLink.Tests"/>
+        <InternalsVisibleTo Include="FxLink.Azure.ServiceBus.Tests"/>
     </ItemGroup>
 
     <ItemGroup>

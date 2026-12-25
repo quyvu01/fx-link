@@ -39,6 +39,15 @@ against 4.1.0. Everything else is additive.
   project per service, on RabbitMQ and PostgreSQL (`samples/`): PubSub, RequestReply, RoutingSlip (five scenarios),
   StateMachine, OutboxInbox, JobConsumer and Pipeline. The services have Swagger UI and the stateful ones use EF Core
   migrations.
+- **Message headers on the broker.** Besides the body, a published message now carries its headers where the broker
+  shows them, so a consumer that doesn't use FxLink, or the broker's own console, can read them without parsing the body:
+  `x-message-id`, `x-correlation-id`, `x-sent-time`, the retry count, the delivery kind and every header the message
+  carries, as AMQP headers (RabbitMQ), NATS headers and Service Bus application properties. RabbitMQ also sets the
+  `MessageId`, `CorrelationId`, `ContentType` and `Timestamp` properties, and Service Bus its `CorrelationId`. A
+  dead-lettered message carries why as `x-fault-type`, `x-fault-message` and `x-fault-stacktrace`. A value is cut at
+  16383 characters, and the large state of a routing slip (itinerary, activity log, variables) stays in the body. The
+  body is still where FxLink reads its own headers from. The delayed-publish path of RabbitMQ no longer copies the raw
+  context headers into the AMQP headers; it goes through the same code as every other publish. SQS is not covered yet.
 
 ### Fixes
 

@@ -28,6 +28,17 @@ public static class MessagingConstants
         public const string MessageRoutingKey = "x-message-routing-key";
         public const string ReplyToKey = "x-reply-to";
 
+        // Copies of the context's own fields, written onto the broker message by ITransportHeaderBuilder.
+        public const string MessageIdKey = "x-message-id";
+        public const string CorrelationIdKey = "x-correlation-id";
+        public const string SentTimeKey = "x-sent-time";
+
+        // Why a message was dead-lettered, written onto the broker message by ITransportHeaderBuilder on a dead-letter
+        // only. The x-exception-* headers below stay in the body, where every retry updates them.
+        public const string FaultTypeKey = "x-fault-type";
+        public const string FaultMessageKey = "x-fault-message";
+        public const string FaultStackTraceKey = "x-fault-stacktrace";
+
         /// <summary>
         /// The assembly-qualified name of the message type, as an AMQP header. Unlike the Type property, a header
         /// is not limited to 255 bytes, so a closed generic type fits. RabbitMQ only: the other transports carry

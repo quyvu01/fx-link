@@ -38,15 +38,9 @@ internal sealed class RabbitMqDelayMessageProvider(IRabbitMqClient client, IServ
     public Task PublishDelayedAsync<TMessage>(TMessage message, IContext context, long delayInMs,
         CancellationToken cancellationToken = default) where TMessage : class
     {
-        var nativeHeaders =
-            context.Headers.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
-        nativeHeaders["x-delay"] = delayInMs;
-        nativeHeaders[MessagingConstants.Headers.MessageTypeKey] = typeof(TMessage).AssemblyQualifiedName;
-        var props = new BasicProperties
-        {
-            CorrelationId = context.CorrelationId.ToString(),
-            Headers = nativeHeaders
-        };
+        var props = RabbitMqMessageProperties.Create(context, typeof(TMessage).AssemblyQualifiedName,
+            serviceProvider.GetService<ITransportHeaderBuilder>(),
+            new Dictionary<string, object> { ["x-delay"] = delayInMs });
 
         var routingKey = string.Empty;
         if (context is IResponseContext responseContext)

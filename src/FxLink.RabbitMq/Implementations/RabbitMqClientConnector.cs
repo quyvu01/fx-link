@@ -27,6 +27,7 @@ internal class RabbitMqClientConnector<TMessage>(
     AbstractRabbitMqConnector, IClientConnector<TMessage> where TMessage : class
 {
     private readonly IDelayMessageProvider _delayMessageProvider = serviceProvider.GetService<IDelayMessageProvider>();
+    private readonly ITransportHeaderBuilder _headerBuilder = serviceProvider.GetService<ITransportHeaderBuilder>();
 
     public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
     {
@@ -45,12 +46,8 @@ internal class RabbitMqClientConnector<TMessage>(
             return;
         }
 
-        var props = new BasicProperties
-        {
-            CorrelationId = context.CorrelationId.ToString(),
-            Headers = new Dictionary<string, object>
-                { [MessagingConstants.Headers.MessageTypeKey] = typeof(TMessage).AssemblyQualifiedName }
-        };
+        var props = RabbitMqMessageProperties.Create(context, typeof(TMessage).AssemblyQualifiedName,
+            _headerBuilder);
         switch (context)
         {
             case IRequestContext requestContext:

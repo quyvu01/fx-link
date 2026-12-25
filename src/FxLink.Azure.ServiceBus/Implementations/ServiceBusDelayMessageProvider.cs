@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using FxLink.Abstractions;
 using FxLink.Azure.ServiceBus.Abstractions;
 using FxLink.Statics;
@@ -12,7 +13,8 @@ namespace FxLink.Azure.ServiceBus.Implementations;
 /// Default IDelayMessageProvider for FxLink.Azure.ServiceBus, backed by Service Bus scheduled messages (no upper
 /// limit on the delay). Registered via IConfigurator.UseServiceBusDelayScheduler().
 /// </summary>
-internal sealed class ServiceBusDelayMessageProvider(IServiceBusMessagingClient client) : IDelayMessageProvider
+internal sealed class ServiceBusDelayMessageProvider(IServiceBusMessagingClient client, IServiceProvider serviceProvider)
+    : IDelayMessageProvider
 {
     public Task PublishDelayedAsync<TMessage>(TMessage message, IContext context, long delayInMs,
         CancellationToken cancellationToken = default) where TMessage : class
@@ -23,6 +25,8 @@ internal sealed class ServiceBusDelayMessageProvider(IServiceBusMessagingClient 
         return client.PublishAsync(client.GetTopicName(typeof(TMessage), DestinationName.Of(message)), serializedMessage,
             typeof(TMessage).AssemblyQualifiedName,
             new OutgoingOptions(MessageId: context.MessageId,
-                ScheduledEnqueueTime: DateTimeOffset.UtcNow.AddMilliseconds(delayInMs)), cancellationToken);
+                ScheduledEnqueueTime: DateTimeOffset.UtcNow.AddMilliseconds(delayInMs),
+                Headers: serviceProvider.GetService<ITransportHeaderBuilder>()?.Build(context),
+                CorrelationId: context.CorrelationId), cancellationToken);
     }
 }

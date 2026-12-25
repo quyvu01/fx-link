@@ -28,6 +28,7 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
 {
     private readonly ILogger _logger = serviceProvider.GetService<ILogger<NatsClientConnector<TMessage>>>();
     private readonly IDelayMessageProvider _delayMessageProvider = serviceProvider.GetService<IDelayMessageProvider>();
+    private readonly ITransportHeaderBuilder _headerBuilder = serviceProvider.GetService<ITransportHeaderBuilder>();
 
     public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
     {
@@ -50,6 +51,7 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
         var serializedMessage = JsonSerializer.Serialize(envelope, MessagingConstants.JsonSerializerOptions);
         var messageTypeName = typeof(TMessage).AssemblyQualifiedName;
         var destination = DestinationName.Of(message);
+        var exposed = _headerBuilder?.Build(context);
 
         // The response leg: straight to the reply subject the original request carried (see
         // ProcessMessageReceivedAsync's ReplyTo handling), over Core NATS rather than the stream.
@@ -57,7 +59,7 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
         {
             var replySubject = responseContext.Headers.Get<string>(MessagingConstants.Headers.ReplyToKey);
             if (string.IsNullOrEmpty(replySubject)) return; // no reply address — nothing to send to
-            await client.PublishReplyAsync(replySubject, serializedMessage, messageTypeName, token);
+            await client.PublishReplyAsync(replySubject, serializedMessage, messageTypeName, exposed, token);
             return;
         }
 
@@ -68,7 +70,7 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
             // JetStream would drop as a duplicate of the delivery that just failed.
             case MessagingConstants.DeliveryKinds.DeadLetter:
                 await client.PublishAsync(client.GetDeadLetterSubject(typeof(TMessage), destination), serializedMessage,
-                    messageTypeName, token: token);
+                    messageTypeName, headers: exposed, token: token);
                 return;
 
             // Broker-side retry: schedule the message to reappear on its own subject once the
@@ -76,7 +78,7 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
             // RabbitMq's TTL + dead-letter retry queue.
             case MessagingConstants.DeliveryKinds.Retry:
                 await client.PublishScheduledAsync(client.GetSubject(typeof(TMessage), destination), serializedMessage,
-                    messageTypeName, delay ?? TimeSpan.Zero, token);
+                    messageTypeName, delay ?? TimeSpan.Zero, exposed, token);
                 return;
         }
 
@@ -87,7 +89,7 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
             await DestinationListenerCheck.WarnWhenUnlistenedAsync(_logger, "NATS", subject, destination,
                 () => client.HasConsumerForAsync(subject, token));
         await client.PublishAsync(subject, serializedMessage,
-            messageTypeName, context.MessageId, context is IRequestContext ? client.ReplySubject : null, token);
+            messageTypeName, context.MessageId, context is IRequestContext ? client.ReplySubject : null, exposed, token);
     }
 
     public override async Task ProcessMessageReceivedAsync(string body, Type consumerType, string replyTo,
