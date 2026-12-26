@@ -25,5 +25,6 @@ public static class RoutingSlipDependencyExtensions
         services.AddScoped(typeof(IRoutingSlipPublisher<>), typeof(RoutingSlipPublisher<>));
         services.AddScoped(typeof(IExecuteActivityProxy<>), typeof(ExecuteActivityProxy<>));
         services.AddScoped(typeof(IExecuteActivityProxy<,>), typeof(ExecuteActivityProxy<,>));
+        services.AddSingleton(typeof(IRoutingSlipMessageFactory<>), typeof(RoutingSlipMessageFactory<>));
     }
 }
