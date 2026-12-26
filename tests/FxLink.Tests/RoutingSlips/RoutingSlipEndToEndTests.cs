@@ -386,10 +386,10 @@ public class RoutingSlipEndToEndTests
         return context;
     }
 
-    private static RoutingSlipConsumer<RoutingSlipMessageWrapped<TMessage>, TMessage> ConsumerOf<TMessage>(
+    private static RoutingSlipConsumer<TMessage> ConsumerOf<TMessage>(
         ServiceProvider provider) where TMessage : class => new(provider,
         provider.GetRequiredService<IDynamicActivityRegistry>(),
-        provider.GetRequiredService<ILogger<RoutingSlipConsumer<RoutingSlipMessageWrapped<TMessage>, TMessage>>>());
+        provider.GetRequiredService<ILogger<RoutingSlipConsumer<TMessage>>>());
 
     [Fact]
     public async Task A_next_step_whose_type_cannot_be_loaded_stops_the_slip_with_an_exception()
