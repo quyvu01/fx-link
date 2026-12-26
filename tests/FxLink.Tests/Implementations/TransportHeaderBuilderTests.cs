@@ -123,19 +123,13 @@ public class TransportHeaderBuilderTests
     }
 
     [Fact]
-    public void The_large_state_of_a_routing_slip_stays_in_the_body_but_its_tracking_number_does_not()
+    public void The_tracking_number_of_a_routing_slip_is_copied()
     {
         var bag = new HeaderBag();
-        bag.Set(RoutingSlipHeaders.RemainingItineraryKey, "[...]");
-        bag.Set(RoutingSlipHeaders.ActivityLogKey, "[...]");
-        bag.Set($"{RoutingSlipHeaders.VariablePrefix}order", "42");
         bag.Set(RoutingSlipHeaders.TrackingNumberKey, "tracking-1");
 
         var headers = Builder().Build(Context(bag));
 
-        headers.ContainsKey(RoutingSlipHeaders.RemainingItineraryKey).ShouldBeFalse();
-        headers.ContainsKey(RoutingSlipHeaders.ActivityLogKey).ShouldBeFalse();
-        headers.ContainsKey($"{RoutingSlipHeaders.VariablePrefix}order").ShouldBeFalse();
         headers[RoutingSlipHeaders.TrackingNumberKey].ShouldBe("tracking-1");
     }
 }

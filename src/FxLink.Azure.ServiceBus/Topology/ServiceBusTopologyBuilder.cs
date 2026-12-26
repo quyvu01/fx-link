@@ -32,7 +32,7 @@ internal sealed class ServiceBusTopologyBuilder(
         consumerTypes
             .GroupBy(c => ConsumerDestinations.Of(serviceProvider, c, messageType))
             // An activity with no Uri has nothing to read of the addressed steps.
-            .Where(g => g.Key is not null || messageType != typeof(DynamicRoutingMessage))
+            .Where(g => g.Key is not null || !ConsumerDestinations.IsAddressedStep(messageType))
             .Select(g => new TopicModel(ResolveTopicName(messageType, g.Key), messageType,
                 g.Select(c => BuildSubscription(c, perInstance)).ToArray()));
 

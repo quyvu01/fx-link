@@ -48,12 +48,9 @@ internal sealed class TransportHeaderBuilder : ITransportHeaderBuilder
         return result;
     }
 
-    // The routing slip's itinerary, activity log and variables grow with the slip and carry business data.
     private static bool IsKeptInTheBody(string name) =>
         name is MessagingConstants.Headers.ExceptionTypeKey or MessagingConstants.Headers.ExceptionMessageKey
-            or MessagingConstants.Headers.ExceptionStackTraceKey
-            or RoutingSlipHeaders.RemainingItineraryKey or RoutingSlipHeaders.ActivityLogKey ||
-        name.StartsWith(RoutingSlipHeaders.VariablePrefix, StringComparison.OrdinalIgnoreCase);
+            or MessagingConstants.Headers.ExceptionStackTraceKey;
 
     private static void AddFrom(IHeaders headers, Dictionary<string, string> result, string name, string asName)
     {

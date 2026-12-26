@@ -1,10 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Text.Json;
 using FxLink.Abstractions.RoutingSlip;
-using FxLink.Configurators;
 using FxLink.Contexts;
-using FxLink.Entities;
-using FxLink.Exceptions;
 using FxLink.Statics;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,32 +16,25 @@ internal sealed class RoutingSlipExecutor(IServiceProvider serviceProvider) : IR
         ArgumentNullException.ThrowIfNull(builder);
         var routingSlipBuilder = new RoutingSlipBuilder();
         builder.Invoke(routingSlipBuilder);
-        routingSlipBuilder.ValidateItSelf();
+        routingSlipBuilder.Build();
 
-        var args = routingSlipBuilder.ItinerarySteps;
         var headers = routingSlipBuilder.Headers;
-        var nextItineraryStep = args.First();
-        ItineraryStep[] remainingArgs = [.. args.Skip(1)];
-
+        var nextItineraryStep = routingSlipBuilder.NextStep;
         var routingSlipContext = new RoutingSlipContext(context);
 
-        var nextArgType = Type.GetType(nextItineraryStep.AssemblyQualifiedName)
-                          ?? throw new RoutingSlipException.UnknownArgumentType(
-                              nextItineraryStep.AssemblyQualifiedName);
         var publisher = serviceProvider
-            .GetRequiredService(typeof(IRoutingSlipPublisher<>).MakeGenericType(nextArgType));
+            .GetRequiredService(typeof(IRoutingSlipPublisher<>).MakeGenericType(nextItineraryStep.GetType()));
         var routingSlipPublisher = (RoutingSlipPublisher)publisher;
         ((IInternalContext)routingSlipPublisher).SetContext(routingSlipContext);
-        var nextArg = JsonSerializer.Deserialize(nextItineraryStep.Json, nextArgType,
-            MessagingConstants.JsonSerializerOptions);
+        
+        nextItineraryStep.RemainingItineraries = routingSlipBuilder.RemainItinerarySteps;
+        nextItineraryStep.ActivityLogs = [];
+        nextItineraryStep.Variables = headers;
 
-        await routingSlipPublisher.PublishAsync(nextArg, ctx =>
+        await routingSlipPublisher.PublishAsync(nextItineraryStep, ctx =>
         {
             if (ctx is not RoutingSlipContext rsCtx) return;
-            rsCtx.ActivityLogs = [];
-            rsCtx.RemainingItineraries = remainingArgs;
-            rsCtx.Variables = headers;
-            rsCtx.TrackingNumber = routingSlipBuilder.TrackingNumber!.Value;
+            rsCtx.TrackingNumber = routingSlipBuilder.TrackingNumber;
             rsCtx.Subscription = routingSlipBuilder.Subscription;
         }, token);
     }

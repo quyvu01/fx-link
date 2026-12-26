@@ -15,7 +15,7 @@ internal static class ConsumerDestinations
     internal static string Of(IServiceProvider services, Type consumerType, Type messageType)
     {
         // An activity registered for a Uri (AddActivity(uri)) listens for the steps addressed to it.
-        if (messageType == typeof(DynamicRoutingMessage))
+        if (IsAddressedStep(messageType))
         {
             var registered = services.GetService<IDynamicActivityRegistry>()?.GetDestination(consumerType);
             return registered is null ? null : DestinationName.Normalize(registered);
@@ -23,4 +23,9 @@ internal static class ConsumerDestinations
 
         return null;
     }
+
+    /// <summary>True for the wire type of a Uri-addressed step, wrapped with the state of its routing slip or not.</summary>
+    internal static bool IsAddressedStep(Type messageType) =>
+        messageType == typeof(DynamicRoutingMessage) ||
+        messageType == typeof(RoutingSlipMessageWrapped<DynamicRoutingMessage>);
 }

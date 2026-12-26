@@ -371,21 +371,25 @@ public class RoutingSlipEndToEndTests
                 .RunAsync(cfg => cfg.AddTrackingNumber(Guid.NewGuid())));
     }
 
-    private static ConsumeContext<TMessage> ConsumeContextOf<TMessage>(TMessage message, Type consumerType,
-        params ItineraryStep[] remaining) where TMessage : class
+    private static ConsumeContext<RoutingSlipMessageWrapped<TMessage>> ConsumeContextOf<TMessage>(TMessage message,
+        Type consumerType, params ItineraryStep[] remaining) where TMessage : class
     {
         var headers = new HeaderBag();
-        headers.Set(RoutingSlipHeaders.RemainingItineraryKey, remaining);
         headers.Set(RoutingSlipHeaders.TrackingNumberKey, Guid.NewGuid());
-        var context = new ConsumeContext<TMessage>(message, headers, Guid.NewGuid(), null, DateTime.UtcNow, null, null,
-            Guid.NewGuid());
+        var wrapped = new RoutingSlipMessageWrapped<TMessage>
+        {
+            Message = message, RemainingItineraries = remaining, ActivityLogs = [], Variables = new HeaderBag()
+        };
+        var context = new ConsumeContext<RoutingSlipMessageWrapped<TMessage>>(wrapped, headers, Guid.NewGuid(), null,
+            DateTime.UtcNow, null, null, Guid.NewGuid());
         context.SetPayload(new ConsumerContextWrapped(consumerType));
         return context;
     }
 
-    private static RoutingSlipConsumer<TMessage> ConsumerOf<TMessage>(ServiceProvider provider)
-        where TMessage : class => new(provider, provider.GetRequiredService<IDynamicActivityRegistry>(),
-        provider.GetRequiredService<ILogger<RoutingSlipConsumer<TMessage>>>());
+    private static RoutingSlipConsumer<RoutingSlipMessageWrapped<TMessage>, TMessage> ConsumerOf<TMessage>(
+        ServiceProvider provider) where TMessage : class => new(provider,
+        provider.GetRequiredService<IDynamicActivityRegistry>(),
+        provider.GetRequiredService<ILogger<RoutingSlipConsumer<RoutingSlipMessageWrapped<TMessage>, TMessage>>>());
 
     [Fact]
     public async Task A_next_step_whose_type_cannot_be_loaded_stops_the_slip_with_an_exception()

@@ -48,7 +48,7 @@ public class ServiceBusRoutingSlipDestinationTests
     }
 
     private static TopicModel[] DynamicTopics(ServiceBusTopology topology) =>
-        [.. topology.Topics.Where(t => t.MessageType == typeof(DynamicRoutingMessage))];
+        [.. topology.Topics.Where(t => t.MessageType == typeof(RoutingSlipMessageWrapped<DynamicRoutingMessage>))];
 
     [Fact]
     public void Each_destination_has_a_topic_of_its_own_with_only_its_activity_subscribed()
@@ -70,7 +70,7 @@ public class ServiceBusRoutingSlipDestinationTests
         using var provider = Build();
         var builder = provider.GetRequiredService<ServiceBusTopologyBuilder>();
 
-        var shared = builder.ResolveTopicName(typeof(DynamicRoutingMessage));
+        var shared = builder.ResolveTopicName(typeof(RoutingSlipMessageWrapped<DynamicRoutingMessage>));
 
         DynamicTopics(builder.Build()).ShouldAllBe(t => t.Name != shared);
     }
@@ -81,8 +81,8 @@ public class ServiceBusRoutingSlipDestinationTests
         using var provider = Build();
         var builder = provider.GetRequiredService<ServiceBusTopologyBuilder>();
 
-        builder.ResolveTopicName(typeof(DynamicRoutingMessage), "queue-alpha")
-            .ShouldBe(builder.ResolveTopicName(typeof(DynamicRoutingMessage)) + ".queue-alpha");
+        builder.ResolveTopicName(typeof(RoutingSlipMessageWrapped<DynamicRoutingMessage>), "queue-alpha")
+            .ShouldBe(builder.ResolveTopicName(typeof(RoutingSlipMessageWrapped<DynamicRoutingMessage>)) + ".queue-alpha");
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public class ServiceBusRoutingSlipDestinationTests
         await using var provider = Build();
         var client = provider.GetRequiredService<IServiceBusMessagingClient>();
 
-        var published = client.GetTopicName(typeof(DynamicRoutingMessage), "queue-alpha");
+        var published = client.GetTopicName(typeof(RoutingSlipMessageWrapped<DynamicRoutingMessage>), "queue-alpha");
 
         DynamicTopics(provider.GetRequiredService<ServiceBusTopologyBuilder>().Build()).Select(t => t.Name)
             .ShouldContain(published);

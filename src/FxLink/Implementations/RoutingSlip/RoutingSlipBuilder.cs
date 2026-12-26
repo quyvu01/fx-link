@@ -1,6 +1,4 @@
-using System.Text.Json;
 using FxLink.Abstractions.RoutingSlip;
-using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Entities;
 using FxLink.Exceptions;
@@ -9,18 +7,19 @@ namespace FxLink.Implementations.RoutingSlip;
 
 internal sealed class RoutingSlipBuilder : IRoutingSlipBuilder
 {
-    internal IReadOnlyCollection<ItineraryStep> ItinerarySteps => _itinerarySteps;
+    internal RoutingSlipMessageWrapped NextStep { get; private set; }
+    internal IReadOnlyCollection<ItineraryStep> RemainItinerarySteps { get; private set; }
     internal RoutingSlipSubscription Subscription { get; private set; }
-    internal Guid? TrackingNumber { get; private set; }
+    internal Guid TrackingNumber { get; private set; }
     internal IHeaders Headers => new HeaderBag(_headerBags);
-    private readonly List<ItineraryStep> _itinerarySteps = [];
+    private readonly List<RoutingSlipMessageWrapped> _itinerarySteps = [];
     private readonly Dictionary<string, object> _headerBags = [];
 
-    public IRoutingSlipBuilder AddActivity<TArguments>(TArguments arguments)
+    public IRoutingSlipBuilder AddActivity<TArguments>(TArguments arguments) where TArguments : class
     {
         ArgumentNullException.ThrowIfNull(arguments);
-        var json = JsonSerializer.Serialize(arguments, MessagingConstants.JsonSerializerOptions);
-        _itinerarySteps.Add(new ItineraryStep(typeof(TArguments).AssemblyQualifiedName, json));
+        var step = new RoutingSlipMessageWrapped<TArguments> { Message = arguments };
+        _itinerarySteps.Add(step);
         return this;
     }
 
@@ -36,10 +35,12 @@ internal sealed class RoutingSlipBuilder : IRoutingSlipBuilder
 
     public void AddTrackingNumber(Guid trackingNumber) => TrackingNumber = trackingNumber;
 
-    internal void ValidateItSelf()
+    internal void Build()
     {
-        if (TrackingNumber is null || TrackingNumber == Guid.Empty)
+        if (TrackingNumber == Guid.Empty)
             throw new RoutingSlipException.MissingTrackingNumber();
         if (_itinerarySteps.Count == 0) throw new RoutingSlipException.EmptyItinerary();
+        NextStep = _itinerarySteps.First();
+        RemainItinerarySteps = [.. _itinerarySteps.Skip(1).Select(x => x.ToItineraryStep())];
     }
 }

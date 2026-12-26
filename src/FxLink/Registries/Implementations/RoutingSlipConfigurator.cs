@@ -84,16 +84,21 @@ internal sealed class RoutingSlipConfigurator(IServiceCollection services) : IRo
         if (logsType is not null) RegisterConsumer(activityType, typeof(ActivityLogEntry));
         // Opted into Uri addressing (AddActivity<TActivity>(uri)) — also give it a queue on the
         // shared DynamicRoutingMessage exchange, alongside its normal typed-argument one.
-        if (_dynamicDestinations.ContainsKey(activityType)) RegisterConsumer(activityType, typeof(DynamicRoutingMessage));
+        if (_dynamicDestinations.ContainsKey(activityType))
+            RegisterConsumer(activityType, typeof(DynamicRoutingMessage));
     }
 
     private void RegisterConsumer(Type serviceKey, Type messageType)
     {
-        var serviceType = typeof(IConsumer<>).MakeGenericType(messageType);
-        var implementType = typeof(RoutingSlipConsumer<>).MakeGenericType(messageType);
+        var messageWrapped = typeof(RoutingSlipMessageWrapped<>).MakeGenericType(messageType);
+        var serviceType = typeof(IConsumer<>).MakeGenericType(messageWrapped);
+        var implementType = typeof(RoutingSlipConsumer<,>).MakeGenericType(messageWrapped, messageType);
+
+        // Keyed by the activity: the consumer is the same class for every activity of a message, so the key is
+        // what tells which activity a delivery is for.
         services.TryAddEnumerable(new ServiceDescriptor(serviceType, serviceKey,
             implementationType: implementType, ServiceLifetime.Scoped));
-        var keys = _messageKeys.GetOrAdd(messageType, _ => []);
+        var keys = _messageKeys.GetOrAdd(messageWrapped, _ => []);
         if (!keys.Contains(serviceKey)) keys.Add(serviceKey);
     }
 

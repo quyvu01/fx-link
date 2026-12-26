@@ -99,7 +99,7 @@ internal sealed class SqsClient(
         {
             foreach (var destination in consumerTypes.Select(c => DestinationOf(c, messageType)).Distinct())
             {
-                if (messageType == typeof(DynamicRoutingMessage) && destination is null) continue;
+                if (ConsumerDestinations.IsAddressedStep(messageType) && destination is null) continue;
                 var topicName = ResolveTopicName(messageType, destination);
                 var topic = await sqsConnection.Sns.CreateTopicAsync(topicName, cancellationToken);
                 _topicArnsByMessageType[(messageType, destination)] = topic.TopicArn;
@@ -143,7 +143,7 @@ internal sealed class SqsClient(
                 // An activity registered for a Uri reads its own destination's topic only — the shared
                 // DynamicRoutingMessage topic would hand it every other activity's steps.
                 var messageTypes = group
-                    .Where(t => t != typeof(DynamicRoutingMessage) || DestinationOf(consumerType, t) is not null)
+                    .Where(t => !ConsumerDestinations.IsAddressedStep(t) || DestinationOf(consumerType, t) is not null)
                     .ToArray();
                 var topicArns = messageTypes
                     .Select(t => _topicArnsByMessageType[(t, DestinationOf(consumerType, t))]).ToArray();

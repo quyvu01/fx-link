@@ -12,7 +12,7 @@ public static class RoutingSlipException
 
     /// <summary>A routing slip was run with nothing to execute.</summary>
     public sealed class EmptyItinerary()
-        : DistributedException("A routing slip needs at least one argument: call AddArgument before running it.");
+        : DistributedException("A routing slip needs at least one argument: call AddActivity before running it.");
 
     /// <summary>The type of an itinerary step cannot be loaded in this process.</summary>
     public sealed class UnknownArgumentType(string assemblyQualifiedName)

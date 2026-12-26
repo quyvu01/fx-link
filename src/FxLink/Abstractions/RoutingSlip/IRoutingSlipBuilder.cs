@@ -4,7 +4,7 @@ namespace FxLink.Abstractions.RoutingSlip;
 
 public interface IRoutingSlipBuilder
 {
-    IRoutingSlipBuilder AddActivity<TArguments>(TArguments arguments);
+    IRoutingSlipBuilder AddActivity<TArguments>(TArguments arguments) where TArguments : class;
     IRoutingSlipBuilder AddVariable(string key, object value);
     void AddSubscription(RoutingSlipEventKind events = RoutingSlipEventKind.All);
     void AddTrackingNumber(Guid trackingNumber);
