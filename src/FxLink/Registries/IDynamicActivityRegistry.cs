@@ -1,7 +1,7 @@
 namespace FxLink.Registries;
 
 // Maps each dynamically-addressed activity's Type to the Uri it was registered under
-// (AddActivity<TActivity>(uri)). RoutingSlipConsumer<DynamicRoutingMessage> reads this to check
+// (AddActivity<TActivity>(uri)). RoutingSlipDynamicConsumer reads this to check
 // "does this incoming DynamicRoutingMessage.Destination actually belong to MY activityType" before
 // doing anything else — every dynamically-addressed activity's queue is bound to the SAME
 // DynamicRoutingMessage exchange, so this self-filter is what keeps them from stepping on each

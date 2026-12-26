@@ -92,9 +92,11 @@ internal sealed class RoutingSlipConfigurator(IServiceCollection services) : IRo
     {
         var messageWrapped = typeof(RoutingSlipMessageWrapped<>).MakeGenericType(messageType);
         var serviceType = typeof(IConsumer<>).MakeGenericType(messageWrapped);
-        var implementType = typeof(RoutingSlipConsumer<>).MakeGenericType(messageType);
+        var implementType = messageType == typeof(ActivityLogEntry) ? typeof(RoutingSlipCompensateConsumer)
+            : messageType == typeof(DynamicRoutingMessage) ? typeof(RoutingSlipDynamicConsumer)
+            : typeof(RoutingSlipActivityConsumer<>).MakeGenericType(messageType);
 
-        // Keyed by the activity: the consumer is the same class for every activity of a message, so the key is
+        // Keyed by the activity: the consumer is the same class for every activity of a message type, so the key is
         // what tells which activity a delivery is for.
         services.TryAddEnumerable(new ServiceDescriptor(serviceType, serviceKey,
             implementationType: implementType, ServiceLifetime.Scoped));

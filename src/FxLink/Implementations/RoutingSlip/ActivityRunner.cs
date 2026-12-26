@@ -12,65 +12,15 @@ using Microsoft.Extensions.Logging;
 
 namespace FxLink.Implementations.RoutingSlip;
 
-internal class RoutingSlipConsumer<TMessage>(
-    IServiceProvider services,
-    IDynamicActivityRegistry dynamicActivityRegistry,
+// Runs the activity of a delivery and moves its slip on, for a typed step and an addressed one alike.
+internal sealed class ActivityRunner(
     RoutingSlipEventPublisher events,
     RoutingSlipSender sender,
-    ILogger<RoutingSlipConsumer<TMessage>> logger)
-    : IConsumer<RoutingSlipMessageWrapped<TMessage>> where TMessage : class
+    ILogger<ActivityRunner> logger)
 {
-    public async Task ConsumeAsync(IConsumeContext<RoutingSlipMessageWrapped<TMessage>> context,
-        CancellationToken token = default)
-    {
-        var consumerType = context.GetPayload<ConsumerContextWrapped>().ConsumerType;
-        var wrapped = context.Message;
-        var slip = SlipData.Of(context);
-
-        switch (wrapped.Message)
-        {
-            case ActivityLogEntry logEntry:
-                await CompensateAsync(new CompensationData(logEntry, consumerType, slip), token);
-                return;
-            case DynamicRoutingMessage dynamicMessage:
-                await ConsumeDynamicAsync(dynamicMessage, consumerType, slip, token);
-                return;
-        }
-
-        var argumentType = typeof(TMessage);
-        if (ActivityShape.For(consumerType, argumentType) is not { } shape)
-            throw new RoutingSlipException.ActivityNotResolved(consumerType, argumentType, slip.TrackingNumber);
-        await DispatchExecuteAsync(services.GetService(shape.ProxyType), wrapped.Message, argumentType, consumerType,
-            slip, token);
-    }
-
-    // A Uri-addressed step. Its activity reads the exchange of its own destination, so a step for another
-    // destination only gets here through a binding left over from earlier versions and is dropped. The argument type is
-    // not known to the sender, so it is the one the activity itself declares.
-    private async Task ConsumeDynamicAsync(DynamicRoutingMessage message, Type consumerType, SlipData slip,
-        CancellationToken token)
-    {
-        var myDestination = dynamicActivityRegistry.GetDestination(consumerType);
-        if (myDestination is null || myDestination != message.Destination)
-        {
-            logger.LogWarning(
-                "[RoutingSlipConsumer] Dropping a step for {Destination} that reached {Activity}, which is " +
-                "registered for {Registered}.", message.Destination, consumerType.Name, myDestination);
-            return;
-        }
-
-        if (ActivityShape.First(consumerType) is not { } shape)
-            throw new RoutingSlipException.ActivityNotResolved(consumerType, null, slip.TrackingNumber);
-
-        var argument = JsonSerializer.Deserialize(message.Json, shape.ArgumentType,
-            MessagingConstants.JsonSerializerOptions);
-        await DispatchExecuteAsync(services.GetService(shape.ProxyType), argument, shape.ArgumentType, consumerType,
-            slip, token);
-    }
-
     // Runs the activity and moves the slip on, the same for a typed step and an addressed one: complete (with a log, if
     // the activity has one), terminate, revise or fault.
-    private async Task DispatchExecuteAsync(object activityProxy, object argument, Type argumentType,
+    internal async Task DispatchExecuteAsync(object activityProxy, object argument, Type argumentType,
         Type consumerType, SlipData slip, CancellationToken token)
     {
         ExecuteResultState state;
@@ -201,47 +151,4 @@ internal class RoutingSlipConsumer<TMessage>(
 
     private static string[] StepNames(IEnumerable<ItineraryStep> steps) =>
         [.. steps.Select(step => Type.GetType(step.AssemblyQualifiedName)?.Name ?? step.AssemblyQualifiedName)];
-
-    private async Task CompensateAsync(CompensationData compensationData, CancellationToken token)
-    {
-        var consumerType = compensationData.ConsumerType;
-        var logEntry = compensationData.LogEntry;
-        var slip = compensationData.Slip;
-        // Only an activity with a log is registered for ActivityLogEntry, so a consumer without one never gets here.
-        if (ActivityShape.WithLog(consumerType) is not { } shape)
-            throw new RoutingSlipException.CompensationNotResolved(consumerType, logEntry.LogAssemblyQualifiedName,
-                slip.TrackingNumber);
-
-        var (argumentType, logType) = shape;
-        // Every compensatable activity listens on the one ActivityLogEntry exchange and takes only its own entries.
-        if (argumentType.AssemblyQualifiedName != logEntry.ArgumentAssemblyQualifiedName ||
-            logType.AssemblyQualifiedName != logEntry.LogAssemblyQualifiedName)
-            return;
-
-        if (services.GetService(shape.ProxyType) is not ExecuteActivityArgLogProxy proxy)
-            throw new RoutingSlipException.CompensationNotResolved(consumerType, logType.FullName,
-                slip.TrackingNumber);
-
-        var log = JsonSerializer.Deserialize(logEntry.LogJson, logType, MessagingConstants.JsonSerializerOptions);
-        var compensateResult = await proxy.CompensateAsync(log, slip.Context, token);
-        if (!compensateResult.IsCompensated)
-        {
-            // A compensation that fails ends the rollback: the entries before it are not
-            // compensated, because undoing them on top of a step that could not be undone is not safe to guess at.
-            logger.LogError(compensateResult.Exception,
-                "[RoutingSlipConsumer] Compensate faulted for {LogType} on routing slip {TrackingNumber}; " +
-                "the rollback is stopped.", logType.Name, slip.TrackingNumber);
-            await events.PublishAsync(slip, RoutingSlipEventKind.ActivityCompensationFailed,
-                new(consumerType, LogJson: logEntry.LogJson, Exception: compensateResult.Exception), token);
-            await events.PublishAsync(slip, RoutingSlipEventKind.CompensationFailed,
-                new(Exception: compensateResult.Exception), token);
-            return;
-        }
-
-        await events.PublishAsync(slip, RoutingSlipEventKind.ActivityCompensated,
-            new(consumerType, LogJson: logEntry.LogJson), token);
-        await sender.SendCompensateAsync(slip, token);
-    }
-
-    private sealed record CompensationData(ActivityLogEntry LogEntry, Type ConsumerType, SlipData Slip);
 }

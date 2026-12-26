@@ -372,22 +372,25 @@ public class RoutingSlipEndToEndTests
     }
 
     private static ConsumeContext<RoutingSlipMessageWrapped<TMessage>> ConsumeContextOf<TMessage>(TMessage message,
-        Type consumerType, params ItineraryStep[] remaining) where TMessage : class
+        Type consumerType, params ItineraryStep[] remaining) where TMessage : class =>
+        ContextOf(new RoutingSlipMessageWrapped<TMessage>
+        {
+            Message = message, RemainingItineraries = remaining, ActivityLogs = [], Variables = new HeaderBag()
+        }, consumerType);
+
+    private static ConsumeContext<RoutingSlipMessageWrapped<TMessage>> ContextOf<TMessage>(
+        RoutingSlipMessageWrapped<TMessage> wrapped, Type consumerType) where TMessage : class
     {
         var headers = new HeaderBag();
         headers.Set(RoutingSlipHeaders.TrackingNumberKey, Guid.NewGuid());
-        var wrapped = new RoutingSlipMessageWrapped<TMessage>
-        {
-            Message = message, RemainingItineraries = remaining, ActivityLogs = [], Variables = new HeaderBag()
-        };
         var context = new ConsumeContext<RoutingSlipMessageWrapped<TMessage>>(wrapped, headers, Guid.NewGuid(), null,
             DateTime.UtcNow, null, null, Guid.NewGuid());
         context.SetPayload(new ConsumerContextWrapped(consumerType));
         return context;
     }
 
-    private static RoutingSlipConsumer<TMessage> ConsumerOf<TMessage>(ServiceProvider provider)
-        where TMessage : class => ActivatorUtilities.CreateInstance<RoutingSlipConsumer<TMessage>>(provider);
+    private static RoutingSlipActivityConsumer<TMessage> ConsumerOf<TMessage>(ServiceProvider provider)
+        where TMessage : class => ActivatorUtilities.CreateInstance<RoutingSlipActivityConsumer<TMessage>>(provider);
 
     [Fact]
     public async Task A_next_step_whose_type_cannot_be_loaded_stops_the_slip_with_an_exception()
@@ -409,6 +412,32 @@ public class RoutingSlipEndToEndTests
 
         await Should.ThrowAsync<RoutingSlipException.ActivityNotResolved>(() =>
             ConsumerOf<StepA>(provider).ConsumeAsync(context));
+    }
+
+    [Fact]
+    public async Task A_message_that_leaves_out_the_state_of_the_slip_is_read_as_empty()
+    {
+        var recorder = new Recorder { CFaults = false };
+        await using var provider = Build(recorder);
+        var context = ContextOf(new RoutingSlipMessageWrapped<StepC> { Message = new StepC { Name = "c" } },
+            typeof(ActivityC));
+
+        await ConsumerOf<StepC>(provider).ConsumeAsync(context);
+
+        recorder.Events.ShouldBe(["execute C"]);
+    }
+
+    [Fact]
+    public async Task A_revision_does_not_change_the_variables_of_the_delivery_it_came_in_with()
+    {
+        var recorder = new Recorder { BRevision = "insert", CFaults = false };
+        await using var provider = Build(recorder);
+        var context = ConsumeContextOf(new StepB { Name = "b" }, typeof(ActivityB),
+            new ItineraryStep(typeof(StepC).AssemblyQualifiedName, "{\"Name\":\"c\"}"));
+
+        await ConsumerOf<StepB>(provider).ConsumeAsync(context);
+
+        context.Message.Variables.Any(variable => variable.Key == "route").ShouldBeFalse();
     }
 
     [Fact]
