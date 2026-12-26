@@ -9,7 +9,7 @@ builder.Services.AddFxLink(opts =>
     opts.AddConsumeObserver<ConsumeObserver>();
     opts.AddConsumersFromAssemblies(typeof(Program).Assembly);
     opts.AddConsumerDefinitionsFromAssemblies(typeof(Program).Assembly); // retry and batching are set there
-    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "/"));
+    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "fxlink"));
     opts.UseRabbitMqDelayScheduler(); // retries wait on the delayed exchange
 });
 

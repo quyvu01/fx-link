@@ -21,7 +21,7 @@ builder.Services.AddDbContext<JobsDbContext>(o => o.UseNpgsql(connectionString))
 builder.Services.AddFxLink(opts =>
 {
     opts.AddConsumersFromAssemblies(typeof(Program).Assembly);
-    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "/"));
+    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "fxlink"));
     opts.UseRabbitMqDelayScheduler(); // the job state machines schedule their checks
 
     opts.AddJobConsumerStateMachines(job =>

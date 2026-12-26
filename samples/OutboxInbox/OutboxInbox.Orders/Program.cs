@@ -17,7 +17,7 @@ builder.Services.AddDbContext<OrdersDbContext>(o => o.UseNpgsql(connectionString
 
 builder.Services.AddFxLink(opts =>
 {
-    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "/"));
+    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "fxlink"));
 
     // PublishAsync no longer talks to the broker: it adds the message to OrdersDbContext, and a background
     // dispatcher sends what was committed, in order per correlation id.

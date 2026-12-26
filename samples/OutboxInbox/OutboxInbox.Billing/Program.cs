@@ -16,7 +16,7 @@ builder.Services.AddDbContext<BillingDbContext>(o => o.UseNpgsql(connectionStrin
 builder.Services.AddFxLink(opts =>
 {
     opts.AddConsumersFromAssemblies(typeof(Program).Assembly);
-    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "/"));
+    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "fxlink"));
 
     // A message that was already handled by a consumer (a redelivery after a crash or a lost ack) is skipped.
     opts.UseInbox(inbox =>

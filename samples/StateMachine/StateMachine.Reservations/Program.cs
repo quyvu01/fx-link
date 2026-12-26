@@ -19,7 +19,7 @@ builder.Services.AddDbContext<ReservationDbContext>(o => o.UseNpgsql(connectionS
 builder.Services.AddFxLink(opts =>
 {
     opts.AddConsumersFromAssemblies(typeof(Program).Assembly);
-    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "/"));
+    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "fxlink"));
     opts.UseRabbitMqDelayScheduler(); // Schedule(...) needs a delayed message exchange
 
     opts.AddStateMachines(machines =>

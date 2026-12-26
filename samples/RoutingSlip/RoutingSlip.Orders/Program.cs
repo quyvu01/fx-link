@@ -16,7 +16,7 @@ builder.Services.AddFxLink(opts =>
     opts.AddRoutingSlip(slip => slip
         .AddActivity<ConfirmOrderActivity>()
         .AddActivity<SendReceiptActivity>(new Uri("queue:send-receipt"))); // reachable by its queue name
-    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "/"));
+    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "fxlink"));
 });
 
 var app = builder.Build();

@@ -24,8 +24,8 @@ dotnet run --project samples/PubSub/PubSub.Publisher
 ```
 
 Every web service has Swagger UI at `/swagger` (its root redirects there) and a `.http` file next to its `Program.cs` with the requests to send, and logs what it does with
-a `[ServiceName]` prefix. The broker is expected on `localhost:5672` with the default `guest` user and the `/` virtual
-host; its management UI is on <http://localhost:15672>.
+a `[ServiceName]` prefix. The broker is expected on `localhost:5672` with the default `guest` user and the `fxlink` virtual
+host (`docker-compose.yml` creates it); its management UI is on <http://localhost:15672>.
 
 The clusters that use a database (`StateMachine`, `OutboxInbox`, `JobConsumer`) use PostgreSQL, which the same
 `docker-compose.yml` starts (`postgres` / `postgres` on `localhost:5432`). Each service creates its own database on

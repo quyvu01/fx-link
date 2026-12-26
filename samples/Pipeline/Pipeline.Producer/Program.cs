@@ -12,7 +12,7 @@ builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "Pipeline
 builder.Services.AddFxLink(opts =>
 {
     opts.AddPublishObserver<PublishObserver>();
-    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "/"));
+    opts.AddRabbitMq(rabbit => rabbit.Host("localhost", "fxlink"));
 });
 
 var app = builder.Build();

@@ -3,6 +3,8 @@
 services:
   rabbitmq:
     image: masstransit/rabbitmq:latest
+    environment:
+      RABBITMQ_DEFAULT_VHOST: fxlink   # the samples use this virtual host instead of "/"
     ports:
       - "5672:5672"
       - "15672:15672"
