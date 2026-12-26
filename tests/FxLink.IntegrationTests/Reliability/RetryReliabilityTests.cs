@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using FxLink.Abstractions;
 using FxLink.Contexts;
-using FxLink.Extensions;
 using FxLink.IntegrationTests.Support;
 using FxLink.Registries;
 using Microsoft.Extensions.DependencyInjection;

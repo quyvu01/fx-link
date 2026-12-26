@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using FxLink.Abstractions;
-using FxLink.Statics;
 
 namespace FxLink.Registries.Implementations;
 

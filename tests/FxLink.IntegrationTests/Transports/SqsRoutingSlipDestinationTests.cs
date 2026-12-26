@@ -3,7 +3,6 @@ using FxLink.Abstractions;
 using FxLink.Abstractions.RoutingSlip;
 using FxLink.Contexts;
 using FxLink.Extensions;
-using FxLink.IntegrationTests.Fixtures;
 using FxLink.IntegrationTests.Support;
 using Amazon;
 using FxLink.Aws.Sqs.Extensions;

@@ -1,7 +1,6 @@
 using FxLink.Abstractions;
 using FxLink.Azure.ServiceBus.Extensions;
 using FxLink.Azure.ServiceBus.Registries;
-using FxLink.Entities;
 using FxLink.Implementations;
 using FxLink.Registries;
 using FxLink.Statics;

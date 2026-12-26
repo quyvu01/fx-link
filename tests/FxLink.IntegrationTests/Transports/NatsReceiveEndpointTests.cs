@@ -1,7 +1,6 @@
 using FxLink.Abstractions;
 using FxLink.Contexts;
 using FxLink.Extensions;
-using FxLink.IntegrationTests.Fixtures;
 using FxLink.IntegrationTests.Support;
 using FxLink.Nats.Extensions;
 using FxLink.Registries;

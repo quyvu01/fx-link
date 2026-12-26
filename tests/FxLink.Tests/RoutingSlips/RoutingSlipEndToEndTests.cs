@@ -7,10 +7,8 @@ using FxLink.Entities;
 using FxLink.Exceptions;
 using FxLink.Implementations.RoutingSlip;
 using FxLink.Extensions;
-using FxLink.Registries;
 using FxLink.Wrappers;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Shouldly;
 using Xunit;
 

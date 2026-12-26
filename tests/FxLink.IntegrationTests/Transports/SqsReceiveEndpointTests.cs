@@ -4,7 +4,6 @@ using FxLink.Abstractions;
 using FxLink.Aws.Sqs.Extensions;
 using FxLink.Contexts;
 using FxLink.Extensions;
-using FxLink.IntegrationTests.Fixtures;
 using FxLink.IntegrationTests.Support;
 using FxLink.Registries;
 using Microsoft.Extensions.DependencyInjection;

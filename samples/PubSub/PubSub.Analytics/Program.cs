@@ -1,6 +1,5 @@
 using FxLink.Extensions;
 using FxLink.RabbitMq.Extensions;
-using PubSub.Analytics;
 
 var builder = Host.CreateApplicationBuilder(args);
 

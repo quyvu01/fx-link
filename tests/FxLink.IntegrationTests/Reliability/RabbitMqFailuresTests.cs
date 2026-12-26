@@ -1,6 +1,5 @@
 using System.Net.Sockets;
 using FxLink.RabbitMq.Implementations;
-using RabbitMQ.Client;
 using RabbitMQ.Client.Exceptions;
 using Shouldly;
 using Xunit;

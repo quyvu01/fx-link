@@ -10,7 +10,6 @@ using FxLink.RabbitMq.Extensions;
 using FxLink.Statics;
 using FxLink.Wrappers;
 using Microsoft.Extensions.DependencyInjection;
-using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
 namespace FxLink.RabbitMq.Implementations;

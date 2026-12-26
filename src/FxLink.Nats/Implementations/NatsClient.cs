@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using FxLink.Abstractions;
-using FxLink.Entities;
 using FxLink.Implementations;
 using FxLink.Nats.Abstractions;
 using FxLink.Nats.Constants;

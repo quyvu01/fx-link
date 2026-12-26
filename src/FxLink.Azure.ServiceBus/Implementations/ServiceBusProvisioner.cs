@@ -1,6 +1,5 @@
 using Azure.Messaging.ServiceBus;
 using Azure.Messaging.ServiceBus.Administration;
-using FxLink.Abstractions;
 using FxLink.Azure.ServiceBus.Abstractions;
 using FxLink.Azure.ServiceBus.Constants;
 using FxLink.Azure.ServiceBus.Registries;

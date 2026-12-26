@@ -4,7 +4,6 @@ using Amazon.SimpleNotificationService.Model;
 using Amazon.SQS;
 using Amazon.SQS.Model;
 using FxLink.Abstractions;
-using FxLink.Entities;
 using FxLink.Implementations;
 using FxLink.Aws.Sqs.Abstractions;
 using FxLink.Aws.Sqs.Extensions;
