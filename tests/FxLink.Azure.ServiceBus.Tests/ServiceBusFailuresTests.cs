@@ -59,4 +59,43 @@ public class ServiceBusFailuresTests
     [Fact]
     public void An_unrelated_exception_is_not_an_outage() =>
         ServiceBusFailures.IsBrokerUnavailable(new InvalidDataException("malformed")).ShouldBeFalse();
+
+    [Theory]
+    [InlineData(ServiceBusFailureReason.MessageLockLost)]
+    [InlineData(ServiceBusFailureReason.SessionLockLost)]
+    [InlineData(ServiceBusFailureReason.MessageNotFound)]
+    public void A_delivery_whose_lock_is_gone_is_recognised_even_under_another_exception(ServiceBusFailureReason reason)
+    {
+        ServiceBusFailures.IsLockLost(new ServiceBusException("lost", reason)).ShouldBeTrue();
+        ServiceBusFailures.IsLockLost(new InvalidOperationException("outer", new ServiceBusException("lost", reason)))
+            .ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Other_failures_do_not_mean_the_lock_is_gone()
+    {
+        ServiceBusFailures.IsLockLost(new ServiceBusException("busy", ServiceBusFailureReason.ServiceBusy))
+            .ShouldBeFalse();
+        ServiceBusFailures.IsLockLost(new InvalidOperationException("wrong")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_properties_of_an_abandoned_delivery_say_what_failed_and_stay_within_what_the_broker_holds()
+    {
+        Exception thrown;
+        try
+        {
+            throw new InvalidOperationException(new string('x', 40_000));
+        }
+        catch (Exception ex)
+        {
+            thrown = ex;
+        }
+
+        var properties = ServiceBusFailures.FaultProperties(thrown);
+
+        properties["x-fault-type"].ShouldBe(typeof(InvalidOperationException).FullName);
+        ((string)properties["x-fault-message"]).Length.ShouldBe(16383);
+        ((string)properties["x-fault-stacktrace"]).ShouldContain(nameof(The_properties_of_an_abandoned_delivery_say_what_failed_and_stay_within_what_the_broker_holds));
+    }
 }

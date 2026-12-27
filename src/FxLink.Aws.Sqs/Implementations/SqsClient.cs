@@ -323,6 +323,7 @@ internal sealed class SqsClient(
     private async Task PollLoopAsync(string queueUrl, Type consumerType, Type[] messageTypes,
         CancellationToken token)
     {
+        var visibilityTimeout = await VisibilityTimeoutOfAsync(queueUrl, token);
         while (!token.IsCancellationRequested)
         {
             ReceiveMessageResponse response;
@@ -365,13 +366,35 @@ internal sealed class SqsClient(
             if (response.Messages is not { Count: > 0 }) continue;
 
             await Task.WhenAll(response.Messages.Select(message =>
-                ProcessAndDeleteAsync(queueUrl, message, consumerType, messageTypes, token)));
+                ProcessAndDeleteAsync(queueUrl, message, consumerType, messageTypes, visibilityTimeout, token)));
+        }
+    }
+
+    // What the queue gives a handler before another reader may receive the message. Read once per loop: a queue that
+    // cannot be asked is treated as having the default.
+    private async Task<int> VisibilityTimeoutOfAsync(string queueUrl, CancellationToken token)
+    {
+        try
+        {
+            var response = await sqsConnection.Sqs.GetQueueAttributesAsync(queueUrl,
+                [QueueAttributeName.VisibilityTimeout], token);
+            return response.VisibilityTimeout > 0 ? response.VisibilityTimeout : VisibilityRenewal.DefaultTimeoutSeconds;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Could not read the visibility timeout of {QueueUrl}; assuming {Default} seconds",
+                queueUrl, VisibilityRenewal.DefaultTimeoutSeconds);
+            return VisibilityRenewal.DefaultTimeoutSeconds;
         }
     }
 
     private async Task ProcessAndDeleteAsync(string queueUrl, Message message, Type consumerType,
-        Type[] messageTypes, CancellationToken token)
+        Type[] messageTypes, int visibilityTimeout, CancellationToken token)
     {
+        // Extended while the handler runs, and stopped before the message is deleted or its visibility is set for a
+        // redelivery, so that a late extension cannot undo either.
+        await using var renewal = new VisibilityRenewal(sqsConnection.Sqs, queueUrl, message.ReceiptHandle,
+            message.MessageId, visibilityTimeout, _logger);
         try
         {
             var messageTypeName = message.MessageAttributes?.TryGetValue("MessageType", out var attribute) is true
@@ -401,11 +424,13 @@ internal sealed class SqsClient(
             // below to avoid an uncontrolled redelivery loop; the failure is then only visible via this log.
             if (sqsConfiguration.RequeueOnFailureDelay is { } requeueDelay)
             {
+                await renewal.StopAsync();
                 await RequeueAfterDelayAsync(queueUrl, message, requeueDelay);
                 return;
             }
         }
 
+        await renewal.StopAsync();
         // Deliberately CancellationToken.None: a message that was already successfully
         // processed must still be deleted even if the caller's token just got cancelled —
         // losing the delete here would mean reprocessing it from scratch on restart.

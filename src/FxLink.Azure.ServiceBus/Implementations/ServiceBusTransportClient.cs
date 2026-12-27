@@ -227,18 +227,36 @@ internal sealed class ServiceBusTransportClient(
             // bounds the redelivery, and the message ends up in the dead-letter queue with a reason.
             _logger?.LogCritical(ex, "Unhandled exception escaped the consumer pipeline for message {MessageId}",
                 args.Message.MessageId);
-            try
-            {
-                await args.AbandonMessageAsync(args.Message, cancellationToken: CancellationToken.None);
-            }
-            catch (Exception abandonEx)
-            {
-                _logger?.LogWarning(abandonEx, "Failed to abandon message {MessageId}", args.Message.MessageId);
-            }
+            await AbandonAsync(args, ex);
         }
         finally
         {
             DeliveryScope.Current = null;
+        }
+    }
+
+    // Gives the delivery back so that it is delivered again (and dead-lettered by the broker after MaxDeliveryCount),
+    // with what went wrong as properties, which is what whoever finds it in the dead-letter queue looks at first.
+    // A delivery whose lock is gone is not abandoned: the broker has already made it available again, and abandoning
+    // would only fail.
+    private async Task AbandonAsync(ProcessMessageEventArgs args, Exception exception)
+    {
+        if (ServiceBusFailures.IsLockLost(exception) || args.Message.LockedUntil <= DateTimeOffset.UtcNow)
+        {
+            _logger?.LogWarning(
+                "The lock of message {MessageId} is gone, so it is not abandoned; the broker delivers it again",
+                args.Message.MessageId);
+            return;
+        }
+
+        try
+        {
+            await args.AbandonMessageAsync(args.Message, ServiceBusFailures.FaultProperties(exception),
+                CancellationToken.None);
+        }
+        catch (Exception abandonEx)
+        {
+            _logger?.LogWarning(abandonEx, "Failed to abandon message {MessageId}", args.Message.MessageId);
         }
     }
 
