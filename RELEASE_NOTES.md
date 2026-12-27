@@ -21,6 +21,39 @@ against 4.1.0. Everything else is additive.
 - **Consumer endpoints.** The transport-specific `ReceiveEndpoint(string)` extensions (RabbitMQ, SQS) and their
   definition types are replaced by one `IConsumerConfigurator<T>.ReceiveEndpoint(Uri, Action<IReceiveEndpointConfigurator>)`
   in core, read by all four transports.
+- **Routing slip state travels in the message body.** The itinerary, the activity log and the variables of a slip used
+  to be headers; they are now part of the message (`RoutingSlipMessageWrapped<TMessage>`), and only the tracking number
+  and the subscription stay in headers. A header on a broker is limited in size and in number (ten attributes on SQS),
+  which a long itinerary exceeded. The header keys that carried the slip are removed, and an activity consumer is a
+  consumer of the wrapped message, one per message type. **A slip that is in flight when the application is upgraded
+  cannot be read by the new version**: let the slips of 4.x finish before upgrading.
+
+### Changed: what a transport declares, and when
+
+A queue or an exchange used only when something goes wrong is no longer made for every consumer when it starts. It is
+made by the first message that needs it, so a message that is never retried, dead-lettered or delayed costs the broker
+nothing for it. This changes what an operator sees on the broker: **a dead-letter queue does not exist until a message
+is dead-lettered**, so an alert on its depth has to treat a missing queue as empty.
+
+- **RabbitMQ.** The retry exchange and queue, the dead-letter exchange and queue, and the delay exchange are declared by
+  the first retry, dead letter or delayed publish. The delay exchange (`x-delayed-message`) is now bound to the
+  exchange of the message instead of the queues of its consumers, so whoever publishes the delayed message can declare it
+  without knowing them. **When upgrading a running system the delay exchanges of 4.x are still bound to the queues of
+  the consumers, and a delayed message then arrives twice, through the old and the new binding, until the old bindings
+  are removed.** Remove them (the bindings of the `.delay` exchanges to queues) as part of the upgrade.
+- **NATS.** The durable consumer that keeps the dead letters of a consumer (`{consumer}-deadletter`) is made by the
+  first dead letter. It has to exist before the message is parked, since a consumer only receives what is published
+  after it exists, so it is made before every dead letter (one idempotent call), which also covers a consumer the
+  server removed for being idle.
+- **SQS.** SQS's own redrive (a `RedrivePolicy`) needs the dead-letter queue to exist beforehand, so it is no longer
+  used. A message received more often than `MaxReceiveCount` allows (default 5) is moved by FxLink to the
+  `{queue}-deadletter` queue, which is made by the first message moved to it: it is copied there first, with its
+  attributes and an `x-dead-letter-reason` attribute, and only then deleted from its queue. The move happens when a
+  consumer receives the message, so a message that crashes every instance waits on its queue until one is running.
+  The queues of 4.x keep their `RedrivePolicy`, which still works with the same dead-letter queue; remove it to leave
+  only the new mechanism. The dead-letter redrive of the AWS console does not apply to queues made by 5.0.0.
+- **Azure Service Bus.** Unchanged: its dead-letter queue is part of every subscription and a delay is a scheduled
+  message.
 
 ### New
 
@@ -54,6 +87,18 @@ against 4.1.0. Everything else is additive.
 
 ### Fixes
 
+- **RabbitMQ publish pool:** a publish that found its channel closed tried to replace it while the broker was still
+  unreachable, failed, and never returned the dead channel; every failed publish shrank the pool until reads blocked
+  forever, so requests never recovered after an outage. A channel that cannot be replaced stays in the pool and one found
+  closed is replaced before it is used.
+- **Service Bus, a delivery that fails outside the retry:** it is abandoned with `x-fault-type`, `x-fault-message` and
+  `x-fault-stacktrace` as properties, so the dead-letter queue shows why it ended up there. A delivery whose lock is
+  already gone (`MessageLockLost`, `SessionLockLost`, or `LockedUntil` in the past) is no longer abandoned, which could
+  only fail: the broker has already made it available again.
+- **SQS, a handler that runs longer than the visibility timeout:** the message was received again by another reader
+  while the first handler was still working on it. The visibility is now extended while the handler runs (every 70%
+  of the timeout of the queue, for up to the 12 hours SQS allows), and stops before the message is deleted or given back.
+
 - **State machines:** `Response` and `ResponseAsync` always threw because the reply context had no service provider,
   so the requester waited for its timeout.
 - **Outbox:** the dispatcher used one `IOutboxStore` for all partitions at the same time. With EF Core that is one
@@ -84,5 +129,10 @@ against 4.1.0. Everything else is additive.
 
 ### Tests and CI
 
+- Azure Service Bus is tested against its emulator (`Testcontainers.ServiceBus`): lifecycle with restarts, failures and
+  the dead-letter queue, headers, routing slip destinations, and outages. The emulator serves its administration API on
+  a port of its own, so these tests declare the topology from `IServiceBusTopologyExporter` and run FxLink with
+  `AutoProvision(false)`; `AutoProvision(true)` does not work against the emulator, and its administration client
+  needs `Azure.Messaging.ServiceBus` 7.20.1 or later.
 - The integration tests start RabbitMQ and PostgreSQL themselves (Testcontainers) and run in CI on `net8.0`,
   `net9.0`, `net10.0` and `net11.0`. A broker that cannot be reached fails a test instead of passing it.
