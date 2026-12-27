@@ -147,7 +147,7 @@ public class RoutingSlipEndToEndTests
         }
     }
 
-    private static ServiceProvider Build(Recorder recorder)
+    private static ServiceProvider Build(Recorder recorder, Uri alphaUri = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -156,11 +156,12 @@ public class RoutingSlipEndToEndTests
         {
             options.UseInMemory();
             options.AddConsumer<EventRecorder>();
-            options.AddRoutingSlip(cfg => cfg
-                .AddActivity<ActivityA>()
-                .AddActivity<ActivityB>()
-                .AddActivity<ActivityC>()
-                .AddActivity<ActivityD>());
+            options.AddRoutingSlip(cfg =>
+            {
+                if (alphaUri is null) cfg.AddActivity<ActivityA>();
+                else cfg.AddActivity<ActivityA>(alphaUri);
+                cfg.AddActivity<ActivityB>().AddActivity<ActivityC>().AddActivity<ActivityD>();
+            });
         });
         return services.BuildServiceProvider();
     }
@@ -377,10 +378,12 @@ public class RoutingSlipEndToEndTests
         }, consumerType);
 
     private static ConsumeContext<RoutingSlipMessageWrapped<TMessage>> ContextOf<TMessage>(
-        RoutingSlipMessageWrapped<TMessage> wrapped, Type consumerType) where TMessage : class
+        RoutingSlipMessageWrapped<TMessage> wrapped, Type consumerType, RoutingSlipSubscription subscription = null)
+        where TMessage : class
     {
         var headers = new HeaderBag();
         headers.Set(RoutingSlipHeaders.TrackingNumberKey, Guid.NewGuid());
+        if (subscription is not null) headers.Set(RoutingSlipHeaders.SubscriptionKey, subscription);
         var context = new ConsumeContext<RoutingSlipMessageWrapped<TMessage>>(wrapped, headers, Guid.NewGuid(), null,
             DateTime.UtcNow, null, null, Guid.NewGuid());
         context.SetPayload(new ConsumerContextWrapped(consumerType));
@@ -436,6 +439,104 @@ public class RoutingSlipEndToEndTests
         await ConsumerOf<StepB>(provider).ConsumeAsync(context);
 
         context.Message.Variables.Any(variable => variable.Key == "route").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task An_activity_registered_for_a_uri_still_runs_the_steps_sent_to_it_by_its_argument()
+    {
+        var alpha = new Uri("queue:alpha");
+        var recorder = new Recorder { CFaults = false };
+        await using var provider = Build(recorder, alpha);
+
+        await provider.GetRequiredService<IRoutingSlipExecutor>().RunAsync(cfg =>
+        {
+            cfg.AddTrackingNumber(Guid.NewGuid());
+            cfg.AddSubscription(RoutingSlipEventKind.Completed);
+            cfg.AddActivity(new StepA { Name = "typed" });
+            cfg.AddActivity(new StepB { Name = "b" });
+            cfg.AddActivity(alpha, new StepA { Name = "addressed" });
+        });
+
+        (await WaitForAsync(recorder, 3)).ShouldBe(["execute A", "execute B", "execute A"]);
+        (await WaitForEventsAsync(recorder, 1)).ShouldBe([RoutingSlipEventKind.Completed]);
+    }
+
+    [Fact]
+    public async Task Slips_that_run_at_the_same_time_never_take_each_others_state()
+    {
+        const int slips = 30;
+        var recorder = new Recorder { CFaults = false };
+        await using var provider = Build(recorder);
+        var trackingById = Enumerable.Range(0, slips).ToDictionary(id => id, _ => Guid.NewGuid());
+
+        // Each slip is started from a scope of its own, as a request would start it.
+        await Task.WhenAll(trackingById.Select(slip => Task.Run(async () =>
+        {
+            using var scope = provider.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<IRoutingSlipExecutor>().RunAsync(cfg =>
+            {
+                cfg.AddTrackingNumber(slip.Value);
+                cfg.AddSubscription();
+                cfg.AddVariable("id", slip.Key.ToString());
+                cfg.AddActivity(new StepA { Name = $"a{slip.Key}" });
+                cfg.AddActivity(new StepB { Name = $"b{slip.Key}" });
+                cfg.AddActivity(new StepC { Name = $"c{slip.Key}" });
+            });
+        })));
+
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (recorder.SlipEvents.Count(e => e.Kind == RoutingSlipEventKind.Completed) < slips &&
+               DateTime.UtcNow < deadline) await Task.Delay(50);
+        await Task.Delay(300);
+
+        var events = recorder.SlipEvents;
+        events.Count(e => e.Kind == RoutingSlipEventKind.Completed).ShouldBe(slips);
+        foreach (var slipEvent in events)
+            slipEvent.Variables["id"].ToString()
+                .ShouldBe(trackingById.Single(s => s.Value == slipEvent.TrackingNumber).Key.ToString());
+        foreach (var (id, tracking) in trackingById)
+        {
+            var own = events.Where(e => e.TrackingNumber == tracking).ToArray();
+            own.Count(e => e.Kind == RoutingSlipEventKind.ActivityCompleted).ShouldBe(3);
+            own.Select(e => e.ArgumentsJson).Where(a => a is not null)
+                .ShouldAllBe(a => a.Contains($"{id}\""), $"slip {id} ran an argument that is not its own");
+        }
+    }
+
+    [Fact]
+    public async Task A_terminated_slip_names_a_skipped_step_whose_type_cannot_be_loaded_by_its_stored_name()
+    {
+        var recorder = new Recorder { BTerminates = true };
+        await using var provider = Build(recorder);
+        var context = ContextOf(new RoutingSlipMessageWrapped<StepB>
+        {
+            Message = new StepB { Name = "b" }, ActivityLogs = [], Variables = new HeaderBag(),
+            RemainingItineraries = [new ItineraryStep("Nowhere.Missing, Nowhere", "{}")]
+        }, typeof(ActivityB), new RoutingSlipSubscription(RoutingSlipEventKind.Terminated));
+
+        await ConsumerOf<StepB>(provider).ConsumeAsync(context);
+
+        (await WaitForEventsAsync(recorder, 1)).ShouldBe([RoutingSlipEventKind.Terminated]);
+        recorder.SlipEvents.Single().SkippedSteps.ShouldBe(["Nowhere.Missing, Nowhere"]);
+    }
+
+    [Fact]
+    public async Task A_revised_slip_names_a_step_it_keeps_whose_type_cannot_be_loaded_by_its_stored_name()
+    {
+        var recorder = new Recorder { BRevision = "insert" };
+        await using var provider = Build(recorder);
+        var context = ContextOf(new RoutingSlipMessageWrapped<StepB>
+        {
+            Message = new StepB { Name = "b" }, ActivityLogs = [], Variables = new HeaderBag(),
+            RemainingItineraries = [new ItineraryStep("Nowhere.Missing, Nowhere", "{}")]
+        }, typeof(ActivityB), new RoutingSlipSubscription(RoutingSlipEventKind.Revised));
+
+        await ConsumerOf<StepB>(provider).ConsumeAsync(context);
+
+        (await WaitForEventsAsync(recorder, 1)).ShouldBe([RoutingSlipEventKind.Revised]);
+        var revised = recorder.SlipEvents.Single();
+        revised.PreviousSteps.ShouldBe(["Nowhere.Missing, Nowhere"]);
+        revised.NewSteps.ShouldBe([nameof(StepD), "Nowhere.Missing, Nowhere"]);
     }
 
     [Fact]
