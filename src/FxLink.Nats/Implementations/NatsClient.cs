@@ -65,6 +65,14 @@ internal sealed class NatsClient(
     // it consumes.
     private readonly ConcurrentDictionary<Type, string> _messageNamesByType = new();
 
+    // What a consumer of this process reads dead letters with, by the subject they are parked on. The durable consumer
+    // behind it is made when the first dead letter is published (see EnsureDeadLetterConsumerAsync), not when the
+    // consumer starts.
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, DeadLetterConsumer>>
+        _deadLetterConsumers = new();
+
+    private readonly record struct DeadLetterConsumer(string[] Subjects, TimeSpan DeleteOnIdle);
+
     private bool _supportsScheduling;
     private bool _connectionEventsHooked;
 
@@ -128,8 +136,8 @@ internal sealed class NatsClient(
                 {
                     await ProvisionConsumerAsync(consumerName,
                         SubjectsOf(consumerType, messageTypes, false), cancellationToken, deleteOnIdle);
-                    await ProvisionConsumerAsync(consumerName.DeadLetterConsumerName(),
-                        SubjectsOf(consumerType, messageTypes, true), cancellationToken, deleteOnIdle);
+                    ExpectDeadLetters(consumerName.DeadLetterConsumerName(),
+                        SubjectsOf(consumerType, messageTypes, true), deleteOnIdle);
                 }
                 else
                 {
@@ -355,6 +363,26 @@ internal sealed class NatsClient(
         public Exception ToException(string stream) =>
             new InvalidOperationException(
                 $"Failed to provision NATS stream '{stream}': {Description} (code {ErrorCode}).");
+    }
+
+    private void ExpectDeadLetters(string consumerName, string[] subjects, TimeSpan deleteOnIdle)
+    {
+        foreach (var subject in subjects)
+            _deadLetterConsumers.GetOrAdd(subject, _ => new ConcurrentDictionary<string, DeadLetterConsumer>())
+                [consumerName] = new DeadLetterConsumer(subjects, deleteOnIdle);
+    }
+
+    // A consumer only receives what is published after it exists, so it has to be there before the dead letter is.
+    // Made on every dead letter rather than once: it costs one call on an event that is rare, and it holds when the
+    // server has removed the consumer for being idle (DeleteOnIdleTime) or lost it.
+    public async Task EnsureDeadLetterConsumerAsync(Type messageType, string destination = null,
+        CancellationToken token = default)
+    {
+        if (!_deadLetterConsumers.TryGetValue(GetDeadLetterSubject(messageType, destination), out var consumers))
+            return;
+        foreach (var (name, consumer) in consumers)
+            await _monitor.RunAsync(() => ProvisionConsumerAsync(name, consumer.Subjects, token,
+                consumer.DeleteOnIdle), NatsFailures.IsBrokerUnavailable);
     }
 
     private async Task ProvisionConsumerAsync(string consumerName, string[] filterSubjects, CancellationToken token,

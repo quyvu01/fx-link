@@ -16,6 +16,11 @@ internal interface INatsMessagingClient
     // retained for inspection instead of being dropped for lack of interest.
     string GetDeadLetterSubject(Type messageType, string destination = null);
 
+    // Makes the durable consumers of this process that read the dead-letter subject, which are created by the first
+    // dead letter and not when the consumer starts. Has to complete before the dead letter is published: a consumer
+    // only receives what is published after it exists.
+    Task EnsureDeadLetterConsumerAsync(Type messageType, string destination = null, CancellationToken token = default);
+
     // Published through JetStream, so it completes only once the stream has persisted the message
     // (or fails) — Core NATS would fire and forget. messageId doubles as the JetStream dedup id, so
     // a retried publish of the same message (e.g. from the outbox dispatcher) within the stream's

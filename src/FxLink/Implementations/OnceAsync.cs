@@ -1,4 +1,4 @@
-namespace FxLink.RabbitMq.Implementations;
+namespace FxLink.Implementations;
 
 // Runs something against the broker once however many callers ask at the same time, and runs it again after a failure
 // or a Reset: a failure must not be remembered, or a broker that was down for the first call would leave what it was

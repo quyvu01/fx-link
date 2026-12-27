@@ -69,6 +69,7 @@ internal sealed class NatsClientConnector<TMessage>(INatsMessagingClient client,
             // consumer retains it. No dedup id: it carries the original message's MessageId, which
             // JetStream would drop as a duplicate of the delivery that just failed.
             case MessagingConstants.DeliveryKinds.DeadLetter:
+                await client.EnsureDeadLetterConsumerAsync(typeof(TMessage), destination, token);
                 await client.PublishAsync(client.GetDeadLetterSubject(typeof(TMessage), destination), serializedMessage,
                     messageTypeName, headers: exposed, token: token);
                 return;

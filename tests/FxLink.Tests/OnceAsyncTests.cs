@@ -1,10 +1,10 @@
-using FxLink.RabbitMq.Implementations;
+using FxLink.Implementations;
 using Shouldly;
 using Xunit;
 
-namespace FxLink.IntegrationTests.Transports;
+namespace FxLink.Tests;
 
-// What the RabbitMQ transport declares only when it is first needed is declared through OnceAsync.
+// What a transport declares only when it is first needed (RabbitMQ's retries, dead letters and delays) is declared through OnceAsync.
 public class OnceAsyncTests
 {
     [Fact]

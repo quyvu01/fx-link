@@ -78,9 +78,9 @@ public class NatsReceiveEndpointTests
             named.Info.Config.InactiveThreshold.ShouldBe(TimeSpan.Zero); // kept
             var temporary = await js.GetConsumerAsync(stream, "temporary-endpoint");
             temporary.Info.Config.InactiveThreshold.ShouldBe(TimeSpan.FromMinutes(7));
-            // The consumer of the dead letters goes with it.
-            (await js.GetConsumerAsync(stream, "temporary-endpoint-deadletter")).Info.Config.InactiveThreshold
-                .ShouldBe(TimeSpan.FromMinutes(7));
+            // The consumer of the dead letters is made by the first dead letter (see NatsLazyDeadLetterTests).
+            await Should.ThrowAsync<NatsJSApiException>(async () =>
+                await js.GetConsumerAsync(stream, "temporary-endpoint-deadletter"));
         }
         finally
         {
