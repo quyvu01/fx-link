@@ -68,6 +68,9 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
         var channel = await _channelPool.Reader.ReadAsync(token);
         try
         {
+            // A channel that closed while idle (the connection was cut) is replaced here; if the broker is still
+            // down this throws, and the finally below puts the dead channel back so the pool keeps its slot.
+            if (!channel.IsOpen) channel = await CreatePublishChannelAsync(token);
             // Responses go through the default exchange to the exclusive, non-durable reply queue —
             // persisting them would only cost disk writes for messages that cannot outlive the queue.
             if (_rabbitMqConfiguration.Durable && message.ExchangeName.Length > 0)
@@ -98,7 +101,19 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                 _logger.LogWarning(
                     "Publish channel was closed by the broker while publishing to exchange {ExchangeName}; replacing it in the pool",
                     message.ExchangeName);
-                await _channelPool.Writer.WriteAsync(await CreatePublishChannelAsync(token), token);
+                IChannel replacement;
+                try
+                {
+                    replacement = await CreatePublishChannelAsync(token);
+                }
+                catch
+                {
+                    // Still no connection: keep the slot with the dead channel, so the pool does not shrink on every
+                    // failed publish and run dry. The next publish replaces it.
+                    replacement = channel;
+                }
+
+                await _channelPool.Writer.WriteAsync(replacement, token);
             }
         }
     }
