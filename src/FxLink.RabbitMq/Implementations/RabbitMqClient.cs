@@ -47,6 +47,13 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
     // Exchanges this process has made sure exist, so each is declared once and not on every publish.
     private readonly ConcurrentDictionary<string, bool> _publishExchanges = new();
 
+    // What is declared only when something first needs it (a delayed publish, a retry, a dead letter), and so costs
+    // nothing for an exchange that never sees one.
+    private readonly ConcurrentDictionary<string, OnceAsync> _topologyOnce = new();
+
+    // Per exchange of retries or of dead letters, what each consumer of this process declares for it, by queue.
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, OnceAsync>> _deliveryTopology = new();
+
     private Channel<IChannel> _channelPool;
 
     // The connection being closed explains any failure of a call that needs it, whatever exception it surfaced as.
@@ -129,6 +136,45 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
             durable: _rabbitMqConfiguration.Durable, cancellationToken: token);
     }
 
+    public Task EnsureTopologyAsync(string key, Func<IChannel, CancellationToken, Task> declare,
+        CancellationToken token = default) =>
+        _monitor.RunAsync(() => _topologyOnce.GetOrAdd(key, _ => OnceOf(declare)).EnsureAsync(token),
+            IsBrokerUnavailable);
+
+    public Task EnsureDeliveryTopologyAsync(string exchangeName, CancellationToken token = default) =>
+        _monitor.RunAsync(async () =>
+        {
+            if (_deliveryTopology.TryGetValue(exchangeName, out var declarations) && !declarations.IsEmpty)
+                foreach (var declaration in declarations.Values)
+                    await declaration.EnsureAsync(token);
+            else
+                // Nothing in this process consumes from it: publish to an exchange that exists, as a plain publish does.
+                await EnsureExchangeCoreAsync(exchangeName, token);
+        }, IsBrokerUnavailable);
+
+    // What a consumer declares for an exchange of retries or of dead letters, kept until the first message for it.
+    // Registered again (and so forgotten as done) whenever the consumer sets itself up again.
+    private void ExpectDeliveryTopology(string exchangeName, string queueName,
+        Func<IChannel, CancellationToken, Task> declare) =>
+        _deliveryTopology.GetOrAdd(exchangeName, _ => new ConcurrentDictionary<string, OnceAsync>())[queueName] =
+            OnceOf(declare);
+
+    // A scratch channel, for the reason DeclareExchangeCoreAsync gives.
+    private OnceAsync OnceOf(Func<IChannel, CancellationToken, Task> declare) => new(async token =>
+    {
+        await using var channel = await _connection.CreateChannelAsync(cancellationToken: token);
+        await declare(channel, token);
+    });
+
+    // A broker that restarted may have lost what was declared; declare it again on the next need.
+    private void ForgetDeclaredTopology()
+    {
+        _topologyOnce.Clear();
+        foreach (var declarations in _deliveryTopology.Values)
+        foreach (var declaration in declarations.Values)
+            declaration.Reset();
+    }
+
     private async Task<IChannel> CreatePublishChannelAsync(CancellationToken cancellationToken = default)
     {
         var confirms = _rabbitMqConfiguration.PublisherConfirms;
@@ -158,6 +204,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
     {
         _ready.Reset();
         _publishExchanges.Clear();
+        ForgetDeclaredTopology();
         var userName = _rabbitMqConfiguration.RabbitMqUserName;
         var password = _rabbitMqConfiguration.RabbitMqPassword;
         var connectionFactory = new ConnectionFactory
@@ -193,6 +240,7 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
         {
             _monitor?.ReportConnected();
             _publishExchanges.Clear(); // non-durable exchanges do not survive a broker restart
+            ForgetDeclaredTopology();
             _logger.LogInformation("RabbitMQ connection recovered successfully.");
             return Task.CompletedTask;
         };
@@ -408,10 +456,6 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
                         exclusive: exclusive, autoDelete: false, arguments: queueArguments,
                         cancellationToken: cancellationToken);
 
-                    await declareChannel.QueueDeclareAsync(queue: deadLetterQueue,
-                        durable: durable, exclusive: exclusive, autoDelete: false, arguments: queueArguments,
-                        cancellationToken: cancellationToken);
-
                     foreach (var messageType in messageTypes)
                     {
                         // A consumer with a destination (a Uri-addressed activity) listens on the exchange of that destination only; the shared one would
@@ -421,43 +465,44 @@ internal class RabbitMqClient(IServiceProvider serviceProvider) : IRabbitMqClien
 
                         var connectorType = typeof(IClientConnector<>).MakeGenericType(messageType);
                         _exchangeMapCollectorType.TryAdd(exchangeName, connectorType);
-                        // Delayed deliveries arrive via the delay exchange, which binds straight to this queue.
+                        // Delayed deliveries arrive via the delay exchange, which hands them to the exchange above.
                         _exchangeMapCollectorType.TryAdd(exchangeName.GetDelayExchangeName(), connectorType);
                         await declareChannel.ExchangeDeclareAsync(exchangeName, type: ExchangeType.Fanout,
                             durable: _rabbitMqConfiguration.Durable, cancellationToken: cancellationToken);
                         await declareChannel.QueueBindAsync(queue: queueName, exchangeName, string.Empty,
                             cancellationToken: cancellationToken);
 
+                        // Only the queue and the exchange of the message are made here. What a retry and a dead letter
+                        // need is declared when the first one is published, so a message that is never retried or
+                        // dead-lettered costs the broker nothing for them.
                         var retryExchange = exchangeName.GetRetryExchangeName();
-
-                        // Declare retry exchanges and queues
-                        await declareChannel.ExchangeDeclareAsync(retryExchange, ExchangeType.Fanout,
-                            durable: _rabbitMqConfiguration.Durable, cancellationToken: cancellationToken);
-
                         var retryQueue = queueName.RetryConsumerName(messageType, destinationName);
-                        await declareChannel.QueueDeclareAsync(retryQueue, durable: durable,
-                            exclusive: exclusive, autoDelete: false,
-                            arguments: new Dictionary<string, object>(queueArguments ?? [])
-                            {
-                                ["x-dead-letter-exchange"] = exchangeName,
-                                ["x-dead-letter-routing-key"] = string.Empty
-                            }, cancellationToken: cancellationToken);
-                        await declareChannel.QueueBindAsync(retryQueue, retryExchange, string.Empty,
-                            cancellationToken: cancellationToken);
+                        ExpectDeliveryTopology(retryExchange, retryQueue, async (channel, token) =>
+                        {
+                            await channel.ExchangeDeclareAsync(retryExchange, ExchangeType.Fanout,
+                                durable: _rabbitMqConfiguration.Durable, cancellationToken: token);
+                            await channel.QueueDeclareAsync(retryQueue, durable: durable,
+                                exclusive: exclusive, autoDelete: false,
+                                arguments: new Dictionary<string, object>(queueArguments ?? [])
+                                {
+                                    ["x-dead-letter-exchange"] = exchangeName,
+                                    ["x-dead-letter-routing-key"] = string.Empty
+                                }, cancellationToken: token);
+                            await channel.QueueBindAsync(retryQueue, retryExchange, string.Empty,
+                                cancellationToken: token);
+                        });
 
                         var deadLetterExchange = exchangeName.GetDeadLetterExchangeName();
-
-                        // Declare dead letter exchanges and queues
-                        await declareChannel.ExchangeDeclareAsync(deadLetterExchange, ExchangeType.Fanout,
-                            durable: _rabbitMqConfiguration.Durable, cancellationToken: cancellationToken);
-
-                        await declareChannel.QueueBindAsync(deadLetterQueue, deadLetterExchange, string.Empty,
-                            cancellationToken: cancellationToken);
-
-                        var delayMessageProvider = serviceProvider.GetService<IDelayMessageProvider>();
-                        if (delayMessageProvider is IRabbitMqDelayTopology delayTopology)
-                            await delayTopology.DeclareTopologyAsync(declareChannel, exchangeName, queueName,
-                                cancellationToken);
+                        ExpectDeliveryTopology(deadLetterExchange, deadLetterQueue, async (channel, token) =>
+                        {
+                            await channel.ExchangeDeclareAsync(deadLetterExchange, ExchangeType.Fanout,
+                                durable: _rabbitMqConfiguration.Durable, cancellationToken: token);
+                            await channel.QueueDeclareAsync(queue: deadLetterQueue,
+                                durable: durable, exclusive: exclusive, autoDelete: false,
+                                arguments: queueArguments, cancellationToken: token);
+                            await channel.QueueBindAsync(deadLetterQueue, deadLetterExchange, string.Empty,
+                                cancellationToken: token);
+                        });
                     }
                 }
             });

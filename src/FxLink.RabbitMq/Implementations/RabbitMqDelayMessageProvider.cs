@@ -23,19 +23,23 @@ internal sealed class RabbitMqDelayMessageProvider(IRabbitMqClient client, IServ
 {
     private const string DelayedMessageExchangeType = "x-delayed-message";
 
-    public async Task DeclareTopologyAsync(IChannel channel, string exchangeName, string queueName,
+    // The delay exchange hands what it releases to the exchange of the message, which hands it to every queue bound
+    // there, so whoever publishes a delayed message can declare it knowing only that exchange.
+    public async Task DeclareTopologyAsync(IChannel channel, string exchangeName,
         CancellationToken cancellationToken = default)
     {
+        var durable = serviceProvider.GetRequiredService<IRabbitMqConfiguration>().Durable;
         var delayExchange = exchangeName.GetDelayExchangeName();
-        await channel.ExchangeDeclareAsync(delayExchange, DelayedMessageExchangeType,
-            durable: serviceProvider.GetRequiredService<IRabbitMqConfiguration>().Durable,
+        await channel.ExchangeDeclareAsync(exchangeName, ExchangeType.Fanout, durable: durable,
+            cancellationToken: cancellationToken);
+        await channel.ExchangeDeclareAsync(delayExchange, DelayedMessageExchangeType, durable: durable,
             arguments: new Dictionary<string, object> { ["x-delayed-type"] = ExchangeType.Fanout },
             cancellationToken: cancellationToken);
-        await channel.QueueBindAsync(queueName, delayExchange, string.Empty,
+        await channel.ExchangeBindAsync(exchangeName, delayExchange, string.Empty,
             cancellationToken: cancellationToken);
     }
 
-    public Task PublishDelayedAsync<TMessage>(TMessage message, IContext context, long delayInMs,
+    public async Task PublishDelayedAsync<TMessage>(TMessage message, IContext context, long delayInMs,
         CancellationToken cancellationToken = default) where TMessage : class
     {
         var props = RabbitMqMessageProperties.Create(context, typeof(TMessage).AssemblyQualifiedName,
@@ -51,10 +55,12 @@ internal sealed class RabbitMqDelayMessageProvider(IRabbitMqClient client, IServ
         var messageBytes = Encoding.UTF8.GetBytes(serializedMessage);
         var exchangeName = GetExchangeName(typeof(TMessage)).WithDestination(DestinationName.Of(message));
         var delayExchange = exchangeName.GetDelayExchangeName();
+        await client.EnsureTopologyAsync($"delay:{delayExchange}",
+            (channel, token) => DeclareTopologyAsync(channel, exchangeName, token), cancellationToken);
         // mandatory: false — the delayed-message-exchange plugin always reports NO_ROUTE for a
         // delayed publish (routing only happens after the delay elapses), even when the message
         // is delivered correctly. See MessagePublisher.Mandatory for details.
-        return client.PublishMessageAsync(
+        await client.PublishMessageAsync(
             new MessagePublisher(delayExchange, routingKey, props, messageBytes, Mandatory: false),
             cancellationToken);
     }
