@@ -76,7 +76,8 @@ public class SqsReceiveEndpointTests
             var queues = (await sqs.ListQueuesAsync("fxlink-endpoint")).QueueUrls.Select(u => u.Split('/')[^1]).ToArray();
             queues.ShouldContain("fxlink-endpoint-kept");
             queues.ShouldContain("fxlink-endpoint-temporary");
-            queues.ShouldContain("fxlink-endpoint-temporary-deadletter");
+            // Made by the first message moved to it (see SqsLazyDeadLetterTests).
+            queues.ShouldNotContain("fxlink-endpoint-temporary-deadletter");
         }
         finally
         {

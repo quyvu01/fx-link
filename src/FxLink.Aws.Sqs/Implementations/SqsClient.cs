@@ -162,10 +162,14 @@ internal sealed class SqsClient(
                     if (perInstance) _instanceSubscriptionArns.TryAdd(subscriptionArn, true);
                 }
 
-                var deadLetterQueueUrl = await ConfigureDeadLetterQueueAsync(queueName, queueUrl, cancellationToken);
-                if (perInstance) _instanceQueueUrls.TryAdd(deadLetterQueueUrl, true);
+                // Made when the first message is moved to it, and removed with the instance like the queue it serves.
+                var deadLetterQueue = new SqsDeadLetterQueue(sqsConnection.Sqs, queueName.DeadLetterQueueName(),
+                    url =>
+                    {
+                        if (perInstance) _instanceQueueUrls.TryAdd(url, true);
+                    }, _logger);
 
-                loops.Add(PollLoopAsync(queueUrl, consumerType, messageTypes, loopsCts.Token));
+                loops.Add(PollLoopAsync(queueUrl, consumerType, messageTypes, deadLetterQueue, loopsCts.Token));
             }
 
             // Per-instance reply queue for request/response — unique name so replies can never be
@@ -292,36 +296,10 @@ internal sealed class SqsClient(
         return subscribeResponse.SubscriptionArn;
     }
 
-    // Creates a per-queue dead-letter queue and points the main queue's RedrivePolicy at it —
-    // native SQS mechanism, unlike RabbitMq's hand-rolled DLX+queue-bind dance. Purely a
-    // broker-level safety net (see ISqsConfigurator.MaxReceiveCount's doc comment); it does NOT
-    // need an SNS-style access policy, since SQS moves messages queue-to-queue internally rather
-    // than through a publish.
-    private async Task<string> ConfigureDeadLetterQueueAsync(string queueName, string queueUrl, CancellationToken token)
-    {
-        var deadLetterQueueName = queueName.DeadLetterQueueName();
-        var deadLetterQueue = await sqsConnection.Sqs.CreateQueueAsync(
-            new CreateQueueRequest { QueueName = deadLetterQueueName }, token);
-        var deadLetterQueueArn = await GetQueueArnAsync(deadLetterQueue.QueueUrl, token);
-
-        var redrivePolicy = new
-        {
-            deadLetterTargetArn = deadLetterQueueArn,
-            maxReceiveCount = sqsConfiguration.MaxReceiveCount
-        };
-
-        await sqsConnection.Sqs.SetQueueAttributesAsync(queueUrl,
-            new Dictionary<string, string>
-                { [QueueAttributeName.RedrivePolicy] = JsonSerializer.Serialize(redrivePolicy) },
-            token);
-
-        return deadLetterQueue.QueueUrl;
-    }
-
     // SQS has no push-based consume like AMQP's BasicConsumeAsync — this long-polls the queue
     // in a loop instead. One loop per consumer type/queue, all started from StartAsync.
     private async Task PollLoopAsync(string queueUrl, Type consumerType, Type[] messageTypes,
-        CancellationToken token)
+        SqsDeadLetterQueue deadLetterQueue, CancellationToken token)
     {
         var visibilityTimeout = await VisibilityTimeoutOfAsync(queueUrl, token);
         while (!token.IsCancellationRequested)
@@ -334,7 +312,8 @@ internal sealed class SqsClient(
                     QueueUrl = queueUrl,
                     MaxNumberOfMessages = 10,
                     WaitTimeSeconds = 20, // long-poll — avoids hammering SQS with empty receives
-                    MessageAttributeNames = ["All"] // must opt in, or MessageAttributes comes back empty
+                    MessageAttributeNames = ["All"], // must opt in, or MessageAttributes comes back empty
+                    AttributeNames = ["ApproximateReceiveCount"] // how many times it was received, to move it when too many
                 }, token);
             }
             catch (OperationCanceledException)
@@ -366,7 +345,8 @@ internal sealed class SqsClient(
             if (response.Messages is not { Count: > 0 }) continue;
 
             await Task.WhenAll(response.Messages.Select(message =>
-                ProcessAndDeleteAsync(queueUrl, message, consumerType, messageTypes, visibilityTimeout, token)));
+                ProcessAndDeleteAsync(queueUrl, message, consumerType, messageTypes, visibilityTimeout, deadLetterQueue,
+                    token)));
         }
     }
 
@@ -389,8 +369,26 @@ internal sealed class SqsClient(
     }
 
     private async Task ProcessAndDeleteAsync(string queueUrl, Message message, Type consumerType,
-        Type[] messageTypes, int visibilityTimeout, CancellationToken token)
+        Type[] messageTypes, int visibilityTimeout, SqsDeadLetterQueue deadLetterQueue, CancellationToken token)
     {
+        // Received more often than MaxReceiveCount allows: a delivery that never got to finish (a crash, a hang, a
+        // handler outlasting its visibility timeout) or that RequeueOnFailure keeps giving back. Handling it once more
+        // would only repeat that, so it goes to the dead-letter queue instead.
+        if (ReceiveCountOf(message) is var receiveCount && receiveCount > sqsConfiguration.MaxReceiveCount)
+        {
+            try
+            {
+                await deadLetterQueue.MoveAsync(queueUrl, message, receiveCount, token);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Left on the queue: it is received again and moved then.
+                _logger.LogError(ex, "Failed to move message {MessageId} to the dead-letter queue", message.MessageId);
+            }
+
+            return;
+        }
+
         // Extended while the handler runs, and stopped before the message is deleted or its visibility is set for a
         // redelivery, so that a late extension cannot undo either.
         await using var renewal = new VisibilityRenewal(sqsConnection.Sqs, queueUrl, message.ReceiptHandle,
@@ -436,6 +434,12 @@ internal sealed class SqsClient(
         // losing the delete here would mean reprocessing it from scratch on restart.
         await sqsConnection.Sqs.DeleteMessageAsync(queueUrl, message.ReceiptHandle, CancellationToken.None);
     }
+
+    private static int ReceiveCountOf(Message message) =>
+        message.Attributes is not null && message.Attributes.TryGetValue("ApproximateReceiveCount", out var value) &&
+        int.TryParse(value, out var count)
+            ? count
+            : 0;
 
     // The queue belongs to one consumer, so only the message types it consumes are candidates. The
     // MessageType attribute comes from whoever could send to the queue, so it goes through the
