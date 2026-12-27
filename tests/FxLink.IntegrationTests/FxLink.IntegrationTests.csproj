@@ -20,6 +20,8 @@
              developer machine and on CI. -->
         <PackageReference Include="Testcontainers.RabbitMq" Version="4.17.0"/>
         <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0"/>
+        <PackageReference Include="Testcontainers.ServiceBus" Version="4.17.0"/>
+        <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.20.1"/>
         <!-- The Npgsql provider has to match the EF Core major the library is compiled against for each TFM. -->
         <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" Condition="'$(TargetFramework)' == 'net8.0'"/>
         <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" Condition="'$(TargetFramework)' == 'net9.0'"/>
