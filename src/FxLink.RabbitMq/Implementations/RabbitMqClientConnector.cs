@@ -8,6 +8,7 @@ using FxLink.RabbitMq.Abstractions;
 using FxLink.RabbitMq.Entities;
 using FxLink.RabbitMq.Extensions;
 using FxLink.Statics;
+using FxLink.Telemetry;
 using FxLink.Wrappers;
 using Microsoft.Extensions.DependencyInjection;
 using RabbitMQ.Client.Events;
@@ -30,6 +31,7 @@ internal class RabbitMqClientConnector<TMessage>(
 
     public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
     {
+        SendScope.Report(FxLinkTelemetry.Systems.RabbitMq, GetExchangeName());
         var deliveryKind = context.Headers.Get<string>(MessagingConstants.Headers.DeliveryKindKey);
         var delay = (context as IPublishContext)?.DelayTime;
 
@@ -140,6 +142,7 @@ internal class RabbitMqClientConnector<TMessage>(
         var consumerContext = new ConsumeContext<TMessage>(envelope.Message, headers, envelope.Context.CorrelationId,
             envelope.Context.RequesterId, envelope.Context.SentTime, envelope.Context.HostInfo,
             envelope.Context.TimeToLive, envelope.Context.MessageId);
+        consumerContext.SetPayload(new TransportInfo(FxLinkTelemetry.Systems.RabbitMq, GetExchangeName()));
         await serverConnector.ConsumeAsync(consumerContext, consumerType, args.CancellationToken);
     }
 

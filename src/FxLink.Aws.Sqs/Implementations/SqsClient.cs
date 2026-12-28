@@ -211,6 +211,9 @@ internal sealed class SqsClient(
     private string DestinationOf(Type consumerType, Type messageType) =>
         ConsumerDestinations.Of(serviceProvider, consumerType, messageType);
 
+    public string GetTopicName(Type messageType, string destination = null) =>
+        ResolveTopicName(messageType, destination);
+
     private string ResolveTopicName(Type messageType, string destination = null)
     {
         var messageDefinition = serviceProvider.GetService(typeof(IMessageDefinition<>)

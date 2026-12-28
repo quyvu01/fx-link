@@ -4,6 +4,7 @@ using FxLink.Delegates;
 using FxLink.Extensions;
 using FxLink.Registries;
 using FxLink.Registries.Implementations;
+using FxLink.Telemetry;
 using FxLink.Wrappers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -40,6 +41,7 @@ internal sealed class RetryPipelineBehavior<TMessage>(IServiceProvider servicePr
 
             if (ShouldIgnore(ex, ignoreExceptions))
             {
+                Failed(context, ex, FxLinkTelemetry.Outcomes.DeadLetter);
                 context.Headers.Set(Headers.DeliveryKindKey, DeliveryKinds.DeadLetter);
                 SetExceptionHeaders(context, ex);
                 publisher.SetContext(context);
@@ -60,6 +62,7 @@ internal sealed class RetryPipelineBehavior<TMessage>(IServiceProvider servicePr
                 // immediately instead of blocking it for the whole backoff duration — see
                 // RabbitMqClient's retry exchange/queue (TTL + x-dead-letter-exchange) topology.
                 var nextRetry = intervals[retryCount];
+                Failed(context, ex, FxLinkTelemetry.Outcomes.Retry);
                 context.Headers.Set(Headers.RetryCountKey, retryCount + 1);
                 context.Headers.Set(Headers.DeliveryKindKey, DeliveryKinds.Retry);
                 logger?.LogWarning(
@@ -75,6 +78,7 @@ internal sealed class RetryPipelineBehavior<TMessage>(IServiceProvider servicePr
                 return;
             }
 
+            Failed(context, ex, FxLinkTelemetry.Outcomes.DeadLetter);
             context.Headers.Set(Headers.DeliveryKindKey, DeliveryKinds.DeadLetter);
             SetExceptionHeaders(context, ex);
             publisher.SetContext(context);
@@ -83,6 +87,12 @@ internal sealed class RetryPipelineBehavior<TMessage>(IServiceProvider servicePr
                 context.Message, new { ex.Message, ex.StackTrace }, intervals.Length);
             await publisher.PublishAsync(context.Message, ctx => ctx.RequesterId = context.RequesterId, token);
         }
+    }
+
+    // The consumer span ends as a failure of the delivery, even though this behavior takes the exception in.
+    private static void Failed(IConsumeContext context, Exception ex, string outcome)
+    {
+        if (context.TryGetPayload<ConsumeTelemetry>(out var telemetry)) telemetry.Failed(ex, outcome);
     }
 
     private static void SetExceptionHeaders(IConsumeContext context, Exception ex)

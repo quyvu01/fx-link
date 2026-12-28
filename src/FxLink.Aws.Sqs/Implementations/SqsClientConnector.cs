@@ -1,3 +1,4 @@
+using FxLink.Telemetry;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using Amazon.SQS.Model;
@@ -36,6 +37,7 @@ internal sealed class SqsClientConnector<TMessage>(
 
     public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
     {
+        SendScope.Report(FxLinkTelemetry.Systems.AwsSqs, client.GetTopicName(typeof(TMessage), DestinationName.Of(message)));
         var deliveryKind = context.Headers.Get<string>(MessagingConstants.Headers.DeliveryKindKey);
         var delay = (context as IPublishContext)?.DelayTime;
 
@@ -130,6 +132,8 @@ internal sealed class SqsClientConnector<TMessage>(
         var consumerContext = new ConsumeContext<TMessage>(envelope.Message, headers, envelope.Context.CorrelationId,
             envelope.Context.RequesterId, envelope.Context.SentTime, envelope.Context.HostInfo,
             envelope.Context.TimeToLive, envelope.Context.MessageId);
+        consumerContext.SetPayload(new TransportInfo(FxLinkTelemetry.Systems.AwsSqs,
+            client.GetTopicName(typeof(TMessage), DestinationName.Of(envelope.Message))));
         await serverConnector.ConsumeAsync(consumerContext, consumerType, token);
     }
 

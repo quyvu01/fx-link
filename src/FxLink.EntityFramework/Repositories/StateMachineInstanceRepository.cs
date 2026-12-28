@@ -1,3 +1,4 @@
+using FxLink.EntityFramework.Telemetry;
 using FxLink.StateMachines;
 using System.Data;
 using System.Linq.Expressions;
@@ -25,12 +26,9 @@ internal sealed class StateMachineInstanceRepository<TInstance> :
         _options = serviceProvider.GetRequiredKeyedService<StateMachineEntityFrameworkOptions>(typeof(TInstance));
     }
 
-    public async Task<TInstance> GetInstanceAsync(Expression<Func<TInstance, bool>> filter,
-        CancellationToken token = default)
-    {
-        var result = await _collections.FirstOrDefaultAsync(filter, cancellationToken: token);
-        return result;
-    }
+    public Task<TInstance> GetInstanceAsync(Expression<Func<TInstance, bool>> filter,
+        CancellationToken token = default) => StoreTracing.RunAsync(StoreTracing.StateMachine, "get", _dbContext,
+        () => _collections.FirstOrDefaultAsync(filter, cancellationToken: token));
 
     public async Task<Guid?> GetCorrelationIdAsync(Expression<Func<TInstance, bool>> filter,
         CancellationToken token = default)
@@ -52,7 +50,10 @@ internal sealed class StateMachineInstanceRepository<TInstance> :
         return newInstance;
     }
 
-    public async Task SaveInstanceAsync(CancellationToken token = default)
+    public Task SaveInstanceAsync(CancellationToken token = default) =>
+        StoreTracing.RunAsync(StoreTracing.StateMachine, "save", _dbContext, () => SaveCoreAsync(token));
+
+    private async Task SaveCoreAsync(CancellationToken token)
     {
         var stateMachineAsVersions = _dbContext.ChangeTracker.Entries()
             .Where(c => c is { Entity: IVersion, State: EntityState.Modified })
@@ -76,8 +77,13 @@ internal sealed class StateMachineInstanceRepository<TInstance> :
         return Task.CompletedTask;
     }
 
-    public async Task<IStateMachineInstanceScope> BeginScopeAsync(Guid? correlationId,
-        IsolationLevel? isolationLevel = null, CancellationToken token = default)
+    public Task<IStateMachineInstanceScope> BeginScopeAsync(Guid? correlationId,
+        IsolationLevel? isolationLevel = null, CancellationToken token = default) =>
+        StoreTracing.RunAsync(StoreTracing.StateMachine, "begin_transaction", _dbContext,
+            () => BeginScopeCoreAsync(correlationId, isolationLevel, token));
+
+    private async Task<IStateMachineInstanceScope> BeginScopeCoreAsync(Guid? correlationId,
+        IsolationLevel? isolationLevel, CancellationToken token)
     {
         var level = isolationLevel ?? _options.IsolationLevel;
         var transaction = await _dbContext.Database.BeginTransactionAsync(level, token);

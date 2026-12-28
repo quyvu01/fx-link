@@ -4,6 +4,7 @@ using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Delegates;
 using FxLink.Entities;
+using FxLink.Telemetry;
 
 namespace FxLink.InternalPipelineBehaviors;
 
@@ -35,5 +36,6 @@ internal sealed class OutboxPublisherPipelineBehavior<TMessage>(IOutboxStoreReso
         };
 
         await store.EnqueueAsync(outboxMessage, token);
+        SendScope.ReportStored(outboxMessage.Id);
     }
 }

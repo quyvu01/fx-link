@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Text.Json;
 using FxLink.Abstractions;
 using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Entities;
 using FxLink.Exceptions;
+using FxLink.Telemetry;
 using FxLink.Wrappers;
 using Microsoft.Extensions.Logging;
 
@@ -37,10 +39,16 @@ internal sealed class RoutingSlipCompensateConsumer(
             throw new RoutingSlipException.CompensationNotResolved(consumerType, logType.FullName,
                 slip.TrackingNumber);
 
+        using var span = FxLinkTelemetry.Source.StartActivity($"{consumerType.DisplayName()} compensate",
+            ActivityKind.Internal);
+        span?.SetTag(FxLinkTelemetry.Tags.RoutingSlipTrackingNumber, slip.TrackingNumber.ToString("D"));
+        span?.SetTag(FxLinkTelemetry.Tags.RoutingSlipActivity, consumerType.FullName);
         var log = JsonSerializer.Deserialize(logEntry.LogJson, logType, MessagingConstants.JsonSerializerOptions);
         var compensateResult = await proxy.CompensateAsync(log, slip.Context, token);
+        span?.SetTag(FxLinkTelemetry.Tags.RoutingSlipResult, compensateResult.IsCompensated ? "compensated" : "failed");
         if (!compensateResult.IsCompensated)
         {
+            if (compensateResult.Exception is { } failure) span.RecordException(failure);
             // A compensation that fails ends the rollback: the entries before it are not
             // compensated, because undoing them on top of a step that could not be undone is not safe to guess at.
             logger.LogError(compensateResult.Exception,

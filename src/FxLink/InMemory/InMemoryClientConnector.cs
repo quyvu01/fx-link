@@ -1,5 +1,6 @@
 using FxLink.Abstractions;
 using FxLink.Contexts;
+using FxLink.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace FxLink.InMemory;
@@ -27,6 +28,8 @@ internal sealed class InMemoryClientConnector<TMessage> :
                     var messageKeys = services.GetRequiredService<IMessageKeys>();
                     var consumerTypes = messageKeys.GetKeysByMessageType(typeof(TMessage));
                     var consumerContext = new ConsumeContext<TMessage>(message.Message, message.Context, requesterId);
+                    consumerContext.SetPayload(
+                        new TransportInfo(FxLinkTelemetry.Systems.InMemory, typeof(TMessage).DisplayName()));
                     var tasks = consumerTypes.Select(async c =>
                         await server.ConsumeAsync(consumerContext, c, message.Token));
                     await Task.WhenAll(tasks);
@@ -38,5 +41,8 @@ internal sealed class InMemoryClientConnector<TMessage> :
     }
 
     public async Task SendAsync(TMessage message, IContext context, CancellationToken token = default)
-        => await _inMemoryMessageProcessor.PushMessageAsync(message, context, token);
+    {
+        SendScope.Report(FxLinkTelemetry.Systems.InMemory, typeof(TMessage).DisplayName());
+        await _inMemoryMessageProcessor.PushMessageAsync(message, context, token);
+    }
 }

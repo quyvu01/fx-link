@@ -46,6 +46,12 @@ public static class MessagingConstants
         /// </summary>
         public const string MessageTypeKey = "x-message-type";
 
+        // The W3C trace context (https://www.w3.org/TR/trace-context/): where the trace of a message comes from. They are
+        // written on every publish when something traces, and read by the consumer, so a trace goes on through the broker.
+        public const string TraceParentKey = "traceparent";
+        public const string TraceStateKey = "tracestate";
+        public const string BaggageKey = "baggage";
+
         public const string ExceptionTypeKey = "x-exception-type";
         public const string ExceptionMessageKey = "x-exception-message";
         public const string ExceptionStackTraceKey = "x-exception-stacktrace";

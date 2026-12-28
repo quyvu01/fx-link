@@ -4,6 +4,7 @@ using FxLink.Abstractions;
 using FxLink.Contexts;
 using FxLink.Delegates;
 using FxLink.Registries;
+using FxLink.Telemetry;
 using FxLink.Wrappers;
 using Microsoft.Extensions.Logging;
 
@@ -50,7 +51,12 @@ internal sealed class InboxPipelineBehavior<TMessage>(
         var consumerKey = consumerType?.FullName;
 
         var claimVersion = await store.TryClaimAsync(consumerKey, context.MessageId, options.ClaimDuration, token);
-        if (claimVersion is not { } initialVersion) return; // already owned elsewhere, or already Processed
+        if (claimVersion is not { } initialVersion)
+        {
+            // Already owned elsewhere, or already Processed.
+            if (context.TryGetPayload<ConsumeTelemetry>(out var telemetry)) telemetry.Duplicate();
+            return;
+        }
 
         var version = new StrongBox<long>(initialVersion);
         using var lostOwnershipCts = new CancellationTokenSource();

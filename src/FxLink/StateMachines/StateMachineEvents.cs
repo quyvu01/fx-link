@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using FxLink.Implementations.StateMachines;
 using FxLink.Configurators;
 using FxLink.Contexts;
@@ -9,6 +10,7 @@ using FxLink.Entities;
 using FxLink.Exceptions;
 using FxLink.Registries;
 using FxLink.Registries.Implementations;
+using FxLink.Telemetry;
 using FxLink.Wrappers;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -63,13 +65,31 @@ public abstract partial class StateMachine<TInstance>
     public async Task RaiseEventAsync<TMessage>(IConsumeContext<TMessage> context, CancellationToken token = default)
         where TMessage : class
     {
-        await HandleEventAsync(context, token);
-        if (context.TryGetPayload<StateMachineStateBag<TInstance>>(out var stateBag))
+        // A span per event the machine handles, inside the consume span of the message; what the handlers publish or
+        // schedule is its children, so the path through a machine shows in the trace.
+        using var activity = FxLinkTelemetry.Source.StartActivity(
+            $"{GetType().DisplayName()} {typeof(TMessage).DisplayName()}", ActivityKind.Internal);
+        activity?.SetTag(FxLinkTelemetry.Tags.StateMachine, GetType().FullName);
+        activity?.SetTag(FxLinkTelemetry.Tags.StateMachineEvent, typeof(TMessage).FullName);
+        try
         {
-            var observer = context.GetPayload<IServiceProvider>()
-                .GetRequiredService<IStateMachineObserver<TInstance>>();
-            if (stateBag.CurrentState != stateBag.PreviousState)
-                await observer.StateChangedAsync(stateBag, token);
+            await HandleEventAsync(context, token);
+            if (context.TryGetPayload<StateMachineStateBag<TInstance>>(out var stateBag))
+            {
+                activity?.SetTag(FxLinkTelemetry.Tags.StateMachineInstance,
+                    stateBag.Context.Instance.CorrelationId.ToString("D"));
+                activity?.SetTag(FxLinkTelemetry.Tags.StateMachineStateFrom, stateBag.PreviousState);
+                activity?.SetTag(FxLinkTelemetry.Tags.StateMachineStateTo, stateBag.CurrentState);
+                var observer = context.GetPayload<IServiceProvider>()
+                    .GetRequiredService<IStateMachineObserver<TInstance>>();
+                if (stateBag.CurrentState != stateBag.PreviousState)
+                    await observer.StateChangedAsync(stateBag, token);
+            }
+        }
+        catch (Exception ex)
+        {
+            activity.RecordException(ex);
+            throw;
         }
     }
 

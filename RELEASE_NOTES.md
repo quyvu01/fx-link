@@ -1,5 +1,27 @@
 # Release notes
 
+## 5.1.0
+
+Tracing and metrics. FxLink makes `System.Diagnostics` activities and `System.Diagnostics.Metrics` instruments, so a
+trace goes on from a request through the outbox, the broker and every consumer, retry, routing slip and state machine it
+reaches. Nothing changes until an `ActivityListener` (for instance OpenTelemetry) listens to the source `FxLink` or the
+meter `FxLink`; with none, what is done per message is a check that nothing listens.
+
+- **Spans** for a publish (producer), a consume (consumer), a request (client), the dispatch of an outbox message, a
+  routing slip activity (execute and compensate), a state machine event, and what the EF Core provider asks of the
+  database. A failure is on its span as an `exception` event and an error status; a retry, a dead letter and a message the
+  inbox found handled before show as the `fxlink.consume.outcome` of the span.
+- **Propagation** is W3C trace context (`traceparent`, `tracestate`, `baggage`) in the headers of the message, so it is the
+  same on every transport, and `context.Headers` shows it. A batch is a span of its own with a link to the trace of each
+  message in it.
+- **The outbox continues the trace without a schema change**: the headers are stored with the message, and the dispatcher
+  starts its span as a child of the span that stored it, so the trace is whole even when the broker was down for an hour.
+- **Metrics**: `messaging.client.sent.messages`, `messaging.client.consumed.messages`, `messaging.publish.duration`,
+  `messaging.process.duration`, `fxlink.outbox.dispatched` and `fxlink.outbox.dispatch.duration`.
+- `ISqsClient.GetTopicName(...)` is new (the name of the topic a message goes to, without asking SNS).
+
+See [docs/telemetry.md](docs/telemetry.md).
+
 ## 5.0.1
 
 A patch on 5.0.0: one new option for Azure Service Bus and one for SQS, a fix to how SQS handles a batch, and the

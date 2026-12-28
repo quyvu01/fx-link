@@ -1,6 +1,7 @@
 using FxLink.Abstractions;
 using FxLink.EntityFramework.Outbox.Registries;
 using FxLink.EntityFramework.Outbox.Repositories;
+using FxLink.EntityFramework.Telemetry;
 using FxLink.EntityFramework.Wrappers;
 using FxLink.Registries;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +19,11 @@ public static class OutboxDependencyExtensions
         options.Invoke(efConfigurator);
         efConfigurator.ValidateItSelf();
 
-        services.AddScoped<IOutboxStore>(sp => new EfOutboxStore(sp.GetRequiredService<DbContextWrapped>().DbContext));
+        services.AddScoped<IOutboxStore>(sp =>
+        {
+            var dbContext = sp.GetRequiredService<DbContextWrapped>().DbContext;
+            return new TracedOutboxStore(new EfOutboxStore(dbContext), dbContext);
+        });
         services.AddScoped<IPartitionLeaseStore>(sp =>
             new EfPartitionLeaseStore(sp.GetRequiredService<DbContextWrapped>().DbContext));
         configurator.Registry.RegisterDefault();
@@ -35,7 +40,11 @@ public static class OutboxDependencyExtensions
         efConfigurator.ValidateItSelf();
 
         services.AddKeyedScoped<IOutboxStore>(messageType,
-            (sp, key) => new EfOutboxStore(sp.GetRequiredKeyedService<DbContextWrapped>(key).DbContext));
+            (sp, key) =>
+            {
+                var dbContext = sp.GetRequiredKeyedService<DbContextWrapped>(key).DbContext;
+                return new TracedOutboxStore(new EfOutboxStore(dbContext), dbContext);
+            });
         services.AddKeyedScoped<IPartitionLeaseStore>(messageType,
             (sp, key) => new EfPartitionLeaseStore(sp.GetRequiredKeyedService<DbContextWrapped>(key).DbContext));
         configurator.Registry.RegisterKeyed(messageType);

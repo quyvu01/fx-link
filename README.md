@@ -34,6 +34,8 @@ RabbitMQ, Amazon SNS/SQS, Azure Service Bus or NATS JetStream (or runs everythin
   top of at-least-once delivery.
 - **State machines** (sagas) with persistence, correlation, schedules and request/response steps.
 - **Routing slips** with automatic compensation when a step fails.
+- **Tracing and metrics**: OpenTelemetry-ready spans and instruments, with the trace carried through the broker, the
+  outbox and every retry (see [docs/telemetry.md](docs/telemetry.md)).
 - **Supervision**: a broker connector that fails is restarted with backoff and an optional circuit breaker.
 - Targets **.NET 8, 9 and 10**.
 

@@ -19,8 +19,14 @@ public static class DependencyExtensions
         ArgumentNullException.ThrowIfNull(options);
         var configurator = new Configurator(services);
 
+        // Tracing is outermost on both sides: its span is what the behaviors the caller adds (the outbox, the inbox)
+        // and the retry run in, and what a message carries on to the next hop.
         configurator.AddPublisherPipelineBehaviors(c => c
+            .Of(typeof(TracingPublisherPipelineBehavior<>))
             .Of(typeof(PublisherErrorPipelineBehavior<>))
+        );
+        configurator.AddConsumerPipelineBehaviors(c => c
+            .Of(typeof(TracingConsumerPipelineBehavior<>))
         );
 
         options.Invoke(configurator);

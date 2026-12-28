@@ -1,6 +1,7 @@
 using FxLink.Abstractions;
 using FxLink.EntityFramework.Inbox.Registries;
 using FxLink.EntityFramework.Inbox.Repositories;
+using FxLink.EntityFramework.Telemetry;
 using FxLink.EntityFramework.Wrappers;
 using FxLink.Registries;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,9 +19,12 @@ public static class InboxDependencyExtensions
         options.Invoke(efConfigurator);
         efConfigurator.ValidateItSelf();
 
-        services.AddScoped<IInboxStore>(sp => new EfInboxStore(sp.GetRequiredService<DbContextWrapped>().DbContext,
-            sp.GetRequiredService<IServiceScopeFactory>(),
-            static renewalServices => renewalServices.GetRequiredService<DbContextWrapped>().DbContext));
+        services.AddScoped<IInboxStore>(sp =>
+        {
+            var dbContext = sp.GetRequiredService<DbContextWrapped>().DbContext;
+            return new TracedInboxStore(new EfInboxStore(dbContext, sp.GetRequiredService<IServiceScopeFactory>(),
+                static renewalServices => renewalServices.GetRequiredService<DbContextWrapped>().DbContext), dbContext);
+        });
         configurator.Registry.RegisterDefault();
     }
 
@@ -35,9 +39,13 @@ public static class InboxDependencyExtensions
         efConfigurator.ValidateItSelf();
 
         services.AddKeyedScoped<IInboxStore>(messageType,
-            (sp, key) => new EfInboxStore(sp.GetRequiredKeyedService<DbContextWrapped>(key).DbContext,
-                sp.GetRequiredService<IServiceScopeFactory>(),
-                renewalServices => renewalServices.GetRequiredKeyedService<DbContextWrapped>(key).DbContext));
+            (sp, key) =>
+            {
+                var dbContext = sp.GetRequiredKeyedService<DbContextWrapped>(key).DbContext;
+                return new TracedInboxStore(new EfInboxStore(dbContext, sp.GetRequiredService<IServiceScopeFactory>(),
+                    renewalServices => renewalServices.GetRequiredKeyedService<DbContextWrapped>(key).DbContext),
+                    dbContext);
+            });
         configurator.Registry.RegisterKeyed(messageType);
     }
 }

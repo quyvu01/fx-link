@@ -4,6 +4,7 @@ using FxLink.Delegates;
 using FxLink.Extensions;
 using FxLink.Registries;
 using FxLink.Registries.Implementations;
+using FxLink.Telemetry;
 using FxLink.Wrappers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -23,6 +24,8 @@ internal sealed class BatchRetryPipelineBehavior<TMessage>(IServiceProvider serv
         }
         catch (Exception ex)
         {
+            if (context.TryGetPayload<ConsumeTelemetry>(out var telemetry))
+                telemetry.Failed(ex, FxLinkTelemetry.Outcomes.Retry);
             var consumerType = context.GetPayload<ConsumerContextWrapped>().ConsumerType;
             var retryPolicy = (GetRetryPolicy(consumerType) as MessageRetryPolicy)!;
             var publisher = serviceProvider.GetRequiredService<IPublisher>();

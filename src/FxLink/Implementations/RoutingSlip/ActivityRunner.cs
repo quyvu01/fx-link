@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Text.Json;
 using FxLink.Abstractions.RoutingSlip;
 using FxLink.Configurators;
 using FxLink.Contexts;
 using FxLink.Entities;
 using FxLink.Exceptions;
+using FxLink.Telemetry;
 using Microsoft.Extensions.Logging;
 
 namespace FxLink.Implementations.RoutingSlip;
@@ -18,6 +20,26 @@ internal sealed class ActivityRunner(
     // the activity has one), terminate, revise or fault.
     internal async Task DispatchExecuteAsync(object activityProxy, object argument, Type argumentType,
         Type consumerType, SlipData slip, CancellationToken token)
+    {
+        // The span lasts through the activity and the moving of the slip on, so the events it publishes and the next
+        // step it sends are its children: a slip is one trace, a step after the other.
+        using var span = FxLinkTelemetry.Source.StartActivity($"{consumerType.DisplayName()} execute",
+            ActivityKind.Internal);
+        span?.SetTag(FxLinkTelemetry.Tags.RoutingSlipTrackingNumber, slip.TrackingNumber.ToString("D"));
+        span?.SetTag(FxLinkTelemetry.Tags.RoutingSlipActivity, consumerType.FullName);
+        try
+        {
+            await ExecuteAsync(activityProxy, argument, argumentType, consumerType, slip, span, token);
+        }
+        catch (Exception ex)
+        {
+            span.RecordException(ex);
+            throw;
+        }
+    }
+
+    private async Task ExecuteAsync(object activityProxy, object argument, Type argumentType, Type consumerType,
+        SlipData slip, Activity span, CancellationToken token)
     {
         ExecuteResultState state;
         Exception exception;
@@ -53,6 +75,10 @@ internal sealed class ActivityRunner(
                 throw new RoutingSlipException.ActivityNotResolved(consumerType, argumentType, slip.TrackingNumber);
         }
 
+        span?.SetTag(FxLinkTelemetry.Tags.RoutingSlipResult, state.ToString().ToLowerInvariant());
+        if (state is not (ExecuteResultState.Completed or ExecuteResultState.Terminated or ExecuteResultState.Revised)
+            && exception is not null)
+            span.RecordException(exception);
         var completed = completedEntry is null
             ? slip
             : slip with { ActivityLogs = [.. slip.ActivityLogs, completedEntry] };

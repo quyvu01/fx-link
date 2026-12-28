@@ -12,6 +12,9 @@ internal interface ISqsClient
     ValueTask<string> GetOrCreateTopicArnAsync(Type messageType, string destination = null,
         CancellationToken token = default);
 
+    // The name of the topic a message goes to, without asking SNS for it: what a trace shows as the destination.
+    string GetTopicName(Type messageType, string destination = null);
+
     // replyToQueueUrl is set for the request leg of a request/response call — carried as a wire
     // attribute so the responding side knows where to send its reply back to (see
     // SqsClientConnector<TMessage>.ProcessMessageReceivedAsync's ReplyTo handling).

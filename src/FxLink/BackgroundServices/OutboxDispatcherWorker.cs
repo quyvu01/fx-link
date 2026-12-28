@@ -3,6 +3,7 @@ using FxLink.Entities;
 using FxLink.Implementations;
 using FxLink.Registries;
 using FxLink.Supervision;
+using FxLink.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -144,6 +145,24 @@ internal sealed class OutboxDispatcherWorker(
     private async Task<bool> TryDispatchOneAsync(IOutboxStore store, OutboxMessage message, long leaseVersion,
         CancellationToken stoppingToken)
     {
+        // The span goes on from the trace of the publish that stored the message; the send and the bookkeeping of the
+        // store run inside it.
+        using var dispatch = OutboxTelemetry.StartDispatch(message);
+        var started = FxLinkMetrics.Start();
+        var outcome = new OutboxOutcome();
+        try
+        {
+            return await DispatchOneAsync(store, message, leaseVersion, outcome, stoppingToken);
+        }
+        finally
+        {
+            OutboxTelemetry.Finish(dispatch, message, outcome, started);
+        }
+    }
+
+    private async Task<bool> DispatchOneAsync(IOutboxStore store, OutboxMessage message, long leaseVersion,
+        OutboxOutcome outcome, CancellationToken stoppingToken)
+    {
         try
         {
             using var sendTimeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
@@ -168,10 +187,12 @@ internal sealed class OutboxDispatcherWorker(
         }
         catch (Exception ex)
         {
+            outcome.Error = ex;
             // The transport says the broker could not be reached (or the send hung until SendTimeout): that is nothing
             // the message did, so it is kept without counting an attempt, whether it is the only one waiting or not.
             if (ex is BrokerUnavailableException or TimeoutException)
             {
+                outcome.Result = OutboxTelemetry.BrokerUnavailable;
                 if (ex is TimeoutException) connection.ReportDisconnected(ex);
                 logger.LogWarning(ex,
                     "Sending outbox message {MessageId} failed because the broker is unavailable, not counting an attempt",
@@ -185,6 +206,7 @@ internal sealed class OutboxDispatcherWorker(
 
             if (attempts < outboxDispatcherOptions.MaxAttemptsBeforeDeadLetter)
             {
+                outcome.Result = OutboxTelemetry.Failed;
                 await store.MarkFailedAsync(message.Id, leaseVersion, ex.Message, stoppingToken);
                 // Stop this partition for the rest of this tick either way: if the mark succeeded,
                 // AttemptCount is now recorded and this message must be retried in place (same
@@ -196,6 +218,7 @@ internal sealed class OutboxDispatcherWorker(
 
             // Poison: dead-letter it so it stops blocking everything behind it in this partition,
             // then let the caller continue on to the next message.
+            outcome.Result = OutboxTelemetry.DeadLettered;
             return await store.MarkDeadLetteredAsync(message.Id, leaseVersion, ex.Message, stoppingToken);
         }
     }

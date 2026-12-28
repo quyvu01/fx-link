@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using FxLink.Abstractions;
 using FxLink.Contexts;
 using FxLink.Exceptions;
+using FxLink.Telemetry;
 
 namespace FxLink.Implementations;
 
@@ -26,8 +28,40 @@ internal class Requester<TRequest>(
     public IContext Context { get; private set; }
     public void SetContext(IContext context) => Context = context;
 
+    private static readonly string Name = typeof(TRequest).DisplayName();
+
+    // The span of a request lasts until the response arrives, and is the parent of the consume span of whoever handles it.
     private async Task<IResponseContext<TResponse>> RequestAsync<TResponse>(TRequest message, IRequestContext context,
         CancellationToken token = default) where TResponse : class
+    {
+        var activity = FxLinkTelemetry.Source.StartActivity($"{Name} request", ActivityKind.Client);
+        if (activity is not null)
+        {
+            activity.SetTag(FxLinkTelemetry.Tags.MessagingOperationName, "request");
+            activity.SetTag(FxLinkTelemetry.Tags.MessagingMessageId, context.MessageId.ToString("D"));
+            activity.SetTag(FxLinkTelemetry.Tags.MessagingConversationId, context.CorrelationId.ToString("D"));
+            activity.SetTag(FxLinkTelemetry.Tags.MessageType, typeof(TRequest).FullName);
+        }
+
+        TracePropagation.Inject(activity, context.Headers);
+        using var scope = SendScope.Begin(activity, Name, "request");
+        try
+        {
+            return await RequestCoreAsync<TResponse>(message, context, token);
+        }
+        catch (Exception ex)
+        {
+            activity.RecordException(ex);
+            throw;
+        }
+        finally
+        {
+            activity?.Dispose();
+        }
+    }
+
+    private async Task<IResponseContext<TResponse>> RequestCoreAsync<TResponse>(TRequest message,
+        IRequestContext context, CancellationToken token) where TResponse : class
     {
         if (context.Timeout < TimeSpan.Zero)
             throw new FxLinkException.RequestTimeoutMustNotBeNegative(context.Timeout);
