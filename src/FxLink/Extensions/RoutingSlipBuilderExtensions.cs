@@ -2,20 +2,24 @@ using System.Text.Json;
 using FxLink.Configurators;
 using FxLink.Abstractions.RoutingSlip;
 using FxLink.Entities;
+using FxLink.Serialization;
 
 namespace FxLink.Extensions;
 
 public static class RoutingSlipBuilderExtensions
 {
-    // No fake/emitted type needed: DynamicRoutingMessage is a real, shared type known at compile
-    // time on both ends, so this is just an ordinary AddArgument<TArguments> call with
-    // TArguments = DynamicRoutingMessage. The actual destination and payload travel as DATA inside
-    // it — see DynamicRoutingMessage's own comment for why that matters on the receiving side.
-    public static IRoutingSlipBuilder AddActivity(this IRoutingSlipBuilder builder, Uri uri, object arguments)
+    extension(IRoutingSlipBuilder builder)
     {
-        ArgumentNullException.ThrowIfNull(uri);
-        ArgumentNullException.ThrowIfNull(arguments);
-        var json = JsonSerializer.Serialize(arguments, MessagingConstants.JsonSerializerOptions);
-        return builder.AddActivity(new DynamicRoutingMessage(uri.ToString(), json));
+        public IRoutingSlipBuilder AddActivity(Uri uri, object arguments)
+        {
+            ArgumentNullException.ThrowIfNull(uri);
+            ArgumentNullException.ThrowIfNull(arguments);
+            var json = JsonSerializer.Serialize(arguments, MessagingConstants.JsonSerializerOptions);
+            return builder.AddActivity(new DynamicRoutingMessage(uri.ToString(), json));
+        }
+
+        public IRoutingSlipBuilder AddActivity<TArguments>(object arguments)
+            where TArguments : class =>
+            builder.AddActivity(MessageContractActivator.CreateFrom<TArguments>(arguments));
     }
 }

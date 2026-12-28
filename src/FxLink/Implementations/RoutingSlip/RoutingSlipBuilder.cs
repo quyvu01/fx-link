@@ -30,6 +30,12 @@ internal sealed class RoutingSlipBuilder : IRoutingSlipBuilder
         return this;
     }
 
+    public IRoutingSlipBuilder SetVariables(IEnumerable<KeyValuePair<string, object>> variables)
+    {
+        foreach (var variable in variables) AddVariable(variable.Key, variable.Value);
+        return this;
+    }
+
     public void AddSubscription(RoutingSlipEventKind events = RoutingSlipEventKind.All) =>
         Subscription = new RoutingSlipSubscription(events);
 
