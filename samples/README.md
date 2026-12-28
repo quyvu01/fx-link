@@ -20,7 +20,8 @@ Every service sends its traces and metrics to OpenTelemetry (`Telemetry/SampleTe
 `Program.cs`). `docker-compose.yml` starts Jaeger, which takes them over OTLP: open <http://localhost:16686>, pick a
 service and look at a trace. A publish, the outbox, the broker, every consumer and retry, a routing slip or a state
 machine show up as one trace across the services; see [docs/telemetry.md](../docs/telemetry.md). To send them
-elsewhere set `OTEL_EXPORTER_OTLP_ENDPOINT`.
+elsewhere set `OTEL_EXPORTER_OTLP_ENDPOINT`. `k8s/observability.yaml` runs an OpenTelemetry Collector and Jaeger in a
+Kubernetes cluster instead (the commands to reach them are at the top of the file).
 
 ## Running one
 
