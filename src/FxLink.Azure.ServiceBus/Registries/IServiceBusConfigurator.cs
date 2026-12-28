@@ -11,6 +11,14 @@ public interface IServiceBusConfigurator
     void ConnectionString(string connectionString);
 
     /// <summary>
+    /// The connection string entities are created and deleted with, when it differs from the one messages travel
+    /// through. Only the Service Bus emulator needs this: it serves its administration API on a port of its own
+    /// (5300) and not on the AMQP one, so with it AutoProvision works too. Defaults to the ConnectionString; can't be
+    /// combined with Namespace(...).
+    /// </summary>
+    void AdministrationConnectionString(string administrationConnectionString);
+
+    /// <summary>
     /// Connects to "{name}.servicebus.windows.net" with Microsoft Entra ID. Uses
     /// DefaultAzureCredential unless a credential is supplied.
     /// </summary>

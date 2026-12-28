@@ -5,6 +5,7 @@ namespace FxLink.Azure.ServiceBus.Registries;
 internal interface IServiceBusConfiguration
 {
     string ConnectionString { get; }
+    string AdministrationConnectionString { get; }
     string FullyQualifiedNamespace { get; }
     TokenCredential Credential { get; }
     bool AutoProvision { get; }

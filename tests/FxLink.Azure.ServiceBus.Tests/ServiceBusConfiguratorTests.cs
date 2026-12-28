@@ -55,6 +55,28 @@ public class ServiceBusConfiguratorTests
     }
 
     [Fact]
+    public void The_administration_connection_string_is_empty_unless_configured()
+    {
+        var configurator = new ServiceBusConfigurator();
+        configurator.ConnectionString(ConnectionString);
+        configurator.ToConfiguration().AdministrationConnectionString.ShouldBeNull();
+
+        configurator.AdministrationConnectionString("Endpoint=sb://localhost:5300;SharedAccessKeyName=k;SharedAccessKey=v");
+        configurator.ToConfiguration().AdministrationConnectionString.ShouldBe(
+            "Endpoint=sb://localhost:5300;SharedAccessKeyName=k;SharedAccessKey=v");
+    }
+
+    [Fact]
+    public void An_administration_connection_string_cannot_go_with_a_namespace()
+    {
+        var configurator = new ServiceBusConfigurator();
+        configurator.Namespace("x.servicebus.windows.net");
+        configurator.AdministrationConnectionString(ConnectionString);
+
+        Should.Throw<InvalidOperationException>(configurator.ToConfiguration);
+    }
+
+    [Fact]
     public void Options_reject_out_of_range_values()
     {
         var configurator = new ServiceBusConfigurator();

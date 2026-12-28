@@ -4,6 +4,7 @@ namespace FxLink.Azure.ServiceBus.Registries;
 
 internal sealed class ServiceBusConfiguration(
     string connectionString,
+    string administrationConnectionString,
     string fullyQualifiedNamespace,
     TokenCredential credential,
     bool autoProvision,
@@ -16,6 +17,7 @@ internal sealed class ServiceBusConfiguration(
     : IServiceBusConfiguration
 {
     public string ConnectionString { get; } = connectionString;
+    public string AdministrationConnectionString { get; } = administrationConnectionString;
     public string FullyQualifiedNamespace { get; } = fullyQualifiedNamespace;
     public TokenCredential Credential { get; } = credential;
     public bool AutoProvision { get; } = autoProvision;

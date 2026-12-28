@@ -16,6 +16,15 @@ public interface ISqsConfigurator
     void MaxReceiveCount(int maxReceiveCount);
 
     /// <summary>
+    /// Messages a queue's consumer handles at the same time in one instance. A queue is only asked for as many
+    /// messages as there are free places, so messages that cannot be handled yet stay on the queue, visible to the
+    /// other instances, instead of being held here while their visibility timeout runs. A place is free again as soon
+    /// as its message is handled: a slow message does not hold up the ones received with it. Defaults to 10, which
+    /// is also the most SQS gives in one receive.
+    /// </summary>
+    void MaxConcurrentMessages(int maxConcurrentMessages);
+
+    /// <summary>
     /// Controls what happens to a message when an exception escapes the consumer pipeline — i.e. the
     /// retry/dead-letter mechanism itself failed (republish failed, Inbox store unreachable, ...), not a
     /// consumer exception, which <c>RetryPipelineBehavior</c> already handles. By default such a message

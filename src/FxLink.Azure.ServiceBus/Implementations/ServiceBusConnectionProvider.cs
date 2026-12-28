@@ -16,7 +16,7 @@ internal sealed class ServiceBusConnectionProvider : IServiceBusConnectionProvid
         if (configuration.ConnectionString is { } connectionString)
         {
             Client = new ServiceBusClient(connectionString);
-            Administration = new ServiceBusAdministrationClient(connectionString);
+            Administration = new ServiceBusAdministrationClient(configuration.AdministrationConnectionString ?? connectionString);
             return;
         }
 

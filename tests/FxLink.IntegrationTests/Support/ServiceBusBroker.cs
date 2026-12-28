@@ -12,12 +12,12 @@ namespace FxLink.IntegrationTests.Support;
 // The emulator keeps nothing between restarts and holds one namespace, so tests share it and keep apart by the names
 // of what they declare.
 //
-// The emulator serves its administration API on a port of its own, and FxLink builds both of its clients from one
-// connection string, so FxLink cannot create the topics and subscriptions itself here (AutoProvision is off in these
-// tests). ProvisionAsync creates them from the topology FxLink exports for the emulator (IServiceBusTopologyExporter),
-// which also tests that export. What can only be created while running (a subscription per instance) is not covered.
-// The Azure.Messaging.ServiceBus of this project is newer than the one the library asks for, because the older one
-// cannot reach the emulator's administration API.
+// The emulator serves its administration API on a port of its own, so FxLink needs AdministrationConnectionString
+// to create entities itself there (ServiceBusAutoProvisionTests). The other tests keep AutoProvision off and create
+// the topics and subscriptions with ProvisionAsync, from the topology FxLink exports for the emulator
+// (IServiceBusTopologyExporter), which also tests that export. What can only be created while running (a subscription
+// per instance) is not covered by those.
+// The Azure.Messaging.ServiceBus of this project is the oldest one that can reach the emulator's administration API.
 //
 // To use an emulator (or a namespace) that is already running set FXLINK_SERVICEBUS_CONNECTION to its connection string;
 // no container is started then. A server that cannot be reached fails the test: it never counts as a pass.

@@ -6,6 +6,7 @@ namespace FxLink.Azure.ServiceBus.Registries;
 internal sealed class ServiceBusConfigurator : IServiceBusConfigurator
 {
     private string _connectionString;
+    private string _administrationConnectionString;
     private string _fullyQualifiedNamespace;
     private TokenCredential _credential;
     private bool _autoProvision = true;
@@ -20,6 +21,12 @@ internal sealed class ServiceBusConfigurator : IServiceBusConfigurator
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         _connectionString = connectionString;
+    }
+
+    public void AdministrationConnectionString(string administrationConnectionString)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(administrationConnectionString);
+        _administrationConnectionString = administrationConnectionString;
     }
 
     public void Namespace(string fullyQualifiedNamespace, TokenCredential credential = null)
@@ -73,7 +80,10 @@ internal sealed class ServiceBusConfigurator : IServiceBusConfigurator
         if (_connectionString is null == (_fullyQualifiedNamespace is null))
             throw new InvalidOperationException(
                 "Azure Service Bus must be configured with exactly one of ConnectionString(...) or Namespace(...).");
-        return new ServiceBusConfiguration(_connectionString, _fullyQualifiedNamespace, _credential, _autoProvision,
+        if (_administrationConnectionString is not null && _connectionString is null)
+            throw new InvalidOperationException(
+                "AdministrationConnectionString(...) goes with ConnectionString(...); with Namespace(...) the same credential reaches both.");
+        return new ServiceBusConfiguration(_connectionString, _administrationConnectionString, _fullyQualifiedNamespace, _credential, _autoProvision,
             _replyQueueName, _maxDeliveryCount, _lockDuration, _maxConcurrentCalls, _prefetchCount,
             _maxAutoLockRenewalDuration);
     }

@@ -1,5 +1,41 @@
 # Release notes
 
+## 5.0.1
+
+A patch on 5.0.0: one new option for Azure Service Bus and one for SQS, a fix to how SQS handles a batch, and the
+documentation of what an upgrade from 4.x leaves to do on the broker.
+
+### Azure Service Bus
+
+- **`AdministrationConnectionString(...)`.** The Service Bus emulator serves its administration API on a port of its own
+  (5300), apart from AMQP (5672), and FxLink built both of its clients from one connection string, so `AutoProvision(true)`
+  could not work against it. The new option names the connection string entities are created with; it defaults to the
+  `ConnectionString`, so nothing changes unless it is set, and it cannot be combined with `Namespace(...)`.
+- **Minimum `Azure.Messaging.ServiceBus` is 7.20.1** (it was 7.18.0). The administration client of 7.18.0 cannot reach
+  the emulator (an SSL error). Applications that pin a lower version have to update it.
+
+### SQS
+
+- **`MaxConcurrentMessages(n)`** (default 10). A queue was read in batches of ten and the next receive waited for the
+  whole batch, so one slow message held up the nine received with it, and the messages of a batch that could not be
+  handled yet waited, invisible to the other instances, until they were. A queue is now asked for as many messages as there
+  are free places, a place is free again as soon as its message is handled, and the rest stay on the queue for the other
+  instances. With the default the most that is handled at once is what a batch was, but the next receive no longer waits
+  for the slowest message.
+- A failure to finish handling one message is logged and the queue goes on; it used to end the loop of that queue.
+
+### Documentation
+
+- [docs/upgrading-to-5.md](docs/upgrading-to-5.md): how to remove the bindings of the 4.x delay exchanges on RabbitMQ (a
+  delayed message arrives twice until they are gone), the `RedrivePolicy` of SQS queues, and routing slips in flight.
+- [docs/reliability.md](docs/reliability.md): retry, dead letters, long handlers and outages, by transport.
+
+### Tests
+
+- `AutoProvision(true)` against the Service Bus emulator, with the administration connection string.
+- SQS: the number of messages handled at once never passes `MaxConcurrentMessages`.
+- `ServiceBusSmokeTests` is removed; `ServiceBusLifecycleTests` covers the same ground.
+
 ## 5.0.0
 
 A major version: routing slips and the consumer endpoint API changed in ways that need small edits in code written

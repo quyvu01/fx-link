@@ -7,6 +7,7 @@ internal sealed class SqsConfigurator : ISqsConfigurator
     internal RegionEndpoint AwsRegionValue { get; private set; }
     internal ISqsCredential Credential { get; } = new SqsCredential();
     internal int MaxReceiveCountValue { get; private set; } = 5;
+    internal int MaxConcurrentMessagesValue { get; private set; } = 10;
     internal TimeSpan? RequeueOnFailureDelayValue { get; private set; }
     internal Func<string, string, bool> AllowTransportHeaderValue { get; private set; }
 
@@ -21,6 +22,12 @@ internal sealed class SqsConfigurator : ISqsConfigurator
         ArgumentOutOfRangeException.ThrowIfLessThan(maxReceiveCount, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(maxReceiveCount, 1000); // SQS RedrivePolicy's own limit
         MaxReceiveCountValue = maxReceiveCount;
+    }
+
+    public void MaxConcurrentMessages(int maxConcurrentMessages)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxConcurrentMessages, 1);
+        MaxConcurrentMessagesValue = maxConcurrentMessages;
     }
 
     public void RequeueOnFailure(TimeSpan delay)

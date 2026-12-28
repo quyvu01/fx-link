@@ -298,55 +298,119 @@ internal sealed class SqsClient(
 
     // SQS has no push-based consume like AMQP's BasicConsumeAsync — this long-polls the queue
     // in a loop instead. One loop per consumer type/queue, all started from StartAsync.
+    //
+    // A message is only asked for when there is a place to handle it (MaxConcurrentMessages), so what cannot be handled
+    // yet stays on the queue for the other instances, instead of sitting here while its visibility timeout runs. A place
+    // is given back as soon as its message is done, so the next receive does not wait for the slowest of the last.
     private async Task PollLoopAsync(string queueUrl, Type consumerType, Type[] messageTypes,
         SqsDeadLetterQueue deadLetterQueue, CancellationToken token)
     {
         var visibilityTimeout = await VisibilityTimeoutOfAsync(queueUrl, token);
-        while (!token.IsCancellationRequested)
+        var places = Math.Max(1, sqsConfiguration.MaxConcurrentMessages);
+        using var slots = new SemaphoreSlim(places, places);
+        try
         {
-            ReceiveMessageResponse response;
-            try
+            while (!token.IsCancellationRequested)
             {
-                response = await sqsConnection.Sqs.ReceiveMessageAsync(new ReceiveMessageRequest
-                {
-                    QueueUrl = queueUrl,
-                    MaxNumberOfMessages = 10,
-                    WaitTimeSeconds = 20, // long-poll — avoids hammering SQS with empty receives
-                    MessageAttributeNames = ["All"], // must opt in, or MessageAttributes comes back empty
-                    AttributeNames = ["ApproximateReceiveCount"] // how many times it was received, to move it when too many
-                }, token);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                ReceiveFailed(ex);
-
-                // A transient AWS API failure must not silently kill this fire-and-forget loop
-                // forever — log and retry after a short delay instead.
-                _logger.LogWarning(ex, "ReceiveMessage failed for queue {QueueUrl}; retrying", queueUrl);
+                int free;
                 try
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(5), token);
+                    free = await TakeFreeSlotsAsync(slots, token);
                 }
                 catch (OperationCanceledException)
                 {
                     return;
                 }
 
-                continue;
+                ReceiveMessageResponse response;
+                try
+                {
+                    response = await sqsConnection.Sqs.ReceiveMessageAsync(new ReceiveMessageRequest
+                    {
+                        QueueUrl = queueUrl,
+                        MaxNumberOfMessages = free,
+                        WaitTimeSeconds = 20, // long-poll — avoids hammering SQS with empty receives
+                        MessageAttributeNames = ["All"], // must opt in, or MessageAttributes comes back empty
+                        AttributeNames = ["ApproximateReceiveCount"] // how many times it was received, to move it when too many
+                    }, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    slots.Release(free);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    slots.Release(free);
+                    ReceiveFailed(ex);
+
+                    // A transient AWS API failure must not silently kill this fire-and-forget loop
+                    // forever — log and retry after a short delay instead.
+                    _logger.LogWarning(ex, "ReceiveMessage failed for queue {QueueUrl}; retrying", queueUrl);
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(5), token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+
+                    continue;
+                }
+
+                ReceiveSucceeded();
+
+                // AWSSDK 4 leaves an empty collection null instead of empty.
+                var received = response.Messages is { Count: > 0 } messages ? messages : null;
+                // Places taken for messages that did not come.
+                if (free > (received?.Count ?? 0)) slots.Release(free - (received?.Count ?? 0));
+                if (received is null) continue;
+
+                foreach (var message in received)
+                    _ = HandleAsync(queueUrl, message, consumerType, messageTypes, visibilityTimeout, deadLetterQueue,
+                        slots, token);
             }
+        }
+        finally
+        {
+            // What is being handled finishes (or gives up on the token) before the loop is over.
+            for (var i = 0; i < places; i++) await slots.WaitAsync(CancellationToken.None);
+        }
+    }
 
-            ReceiveSucceeded();
+    // Waits for a free place, then takes as many more as are free right now, up to what one receive can give.
+    private static async Task<int> TakeFreeSlotsAsync(SemaphoreSlim slots, CancellationToken token)
+    {
+        await slots.WaitAsync(token);
+        var taken = 1;
+        while (taken < MaxReceiveBatch && slots.Wait(0)) taken++;
+        return taken;
+    }
 
-            // AWSSDK 4 leaves an empty collection null instead of empty.
-            if (response.Messages is not { Count: > 0 }) continue;
+    private const int MaxReceiveBatch = 10; // what SQS gives in one ReceiveMessage
 
-            await Task.WhenAll(response.Messages.Select(message =>
-                ProcessAndDeleteAsync(queueUrl, message, consumerType, messageTypes, visibilityTimeout, deadLetterQueue,
-                    token)));
+    private async Task HandleAsync(string queueUrl, Message message, Type consumerType, Type[] messageTypes,
+        int visibilityTimeout, SqsDeadLetterQueue deadLetterQueue, SemaphoreSlim slots, CancellationToken token)
+    {
+        try
+        {
+            await ProcessAndDeleteAsync(queueUrl, message, consumerType, messageTypes, visibilityTimeout,
+                deadLetterQueue, token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Stopping: the message is not deleted, so it is received again.
+        }
+        catch (Exception ex)
+        {
+            // Not deleted either, so it is received again when its visibility timeout is over.
+            _logger.LogError(ex, "Failed to finish handling message {MessageId} of {QueueUrl}", message.MessageId,
+                queueUrl);
+        }
+        finally
+        {
+            slots.Release();
         }
     }
 

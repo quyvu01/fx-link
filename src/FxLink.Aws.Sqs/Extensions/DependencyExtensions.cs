@@ -24,6 +24,7 @@ public static class DependencyExtensions
                 config.AwsRegionValue,
                 credential.ServiceUrlValue,
                 config.MaxReceiveCountValue,
+                config.MaxConcurrentMessagesValue,
                 config.RequeueOnFailureDelayValue,
                 config.AllowTransportHeaderValue));
             services.AddSingleton<ISqsConnection, SqsConnection>();
