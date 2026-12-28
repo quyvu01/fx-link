@@ -1,7 +1,9 @@
+using Samples.Telemetry;
 using FxLink.Extensions;
 using FxLink.RabbitMq.Extensions;
 
 var builder = Host.CreateApplicationBuilder(args);
+builder.AddSampleTelemetry("PubSub.Analytics");
 
 builder.Services.AddFxLink(opts =>
 {

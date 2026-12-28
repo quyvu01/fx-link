@@ -1,3 +1,4 @@
+using Samples.Telemetry;
 using FxLink.Abstractions;
 using FxLink.EntityFramework.Extensions;
 using FxLink.Extensions;
@@ -7,6 +8,7 @@ using StateMachine.Contracts;
 using StateMachine.Reservations;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddSampleTelemetry("StateMachine.Reservations");
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "StateMachine.Reservations", Version = "v1" }));

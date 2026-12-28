@@ -1,3 +1,4 @@
+using Samples.Telemetry;
 using FxLink.Abstractions;
 using FxLink.EntityFramework.Extensions;
 using FxLink.Extensions;
@@ -7,6 +8,7 @@ using OutboxInbox.Contracts;
 using OutboxInbox.Orders;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddSampleTelemetry("OutboxInbox.Orders");
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "OutboxInbox.Orders", Version = "v1" }));

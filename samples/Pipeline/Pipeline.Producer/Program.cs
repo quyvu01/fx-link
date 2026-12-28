@@ -1,3 +1,4 @@
+using Samples.Telemetry;
 using FxLink.Abstractions;
 using FxLink.Extensions;
 using FxLink.RabbitMq.Extensions;
@@ -5,6 +6,7 @@ using Pipeline.Contracts;
 using Pipeline.Producer;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddSampleTelemetry("Pipeline.Producer");
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "Pipeline.Producer", Version = "v1" }));

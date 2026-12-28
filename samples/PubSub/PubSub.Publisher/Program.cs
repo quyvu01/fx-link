@@ -1,9 +1,11 @@
+using Samples.Telemetry;
 using FxLink.Abstractions;
 using FxLink.Extensions;
 using FxLink.RabbitMq.Extensions;
 using PubSub.Contracts;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddSampleTelemetry("PubSub.Publisher");
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "PubSub.Publisher", Version = "v1" }));

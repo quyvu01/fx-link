@@ -1,3 +1,4 @@
+using Samples.Telemetry;
 using FxLink.Abstractions.RoutingSlip;
 using FxLink.Extensions;
 using FxLink.RabbitMq.Extensions;
@@ -5,6 +6,7 @@ using RoutingSlip.Contracts;
 using RoutingSlip.Orders;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddSampleTelemetry("RoutingSlip.Orders");
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "RoutingSlip.Orders", Version = "v1" }));

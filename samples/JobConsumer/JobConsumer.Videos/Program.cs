@@ -1,3 +1,4 @@
+using Samples.Telemetry;
 using System.Data;
 using FxLink.Abstractions;
 using FxLink.EntityFramework.Extensions;
@@ -10,6 +11,7 @@ using JobConsumer.Videos;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddSampleTelemetry("JobConsumer.Videos");
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "JobConsumer.Videos", Version = "v1" }));

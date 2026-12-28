@@ -2,4 +2,5 @@
   <Project Path="RequestReply.Contracts/RequestReply.Contracts.csproj" />
   <Project Path="RequestReply.Catalog/RequestReply.Catalog.csproj" />
   <Project Path="RequestReply.Pricing/RequestReply.Pricing.csproj" />
+  <Project Path="../Telemetry/Samples.Telemetry.csproj" />
 </Solution>

@@ -3,4 +3,5 @@
   <Project Path="RoutingSlip.Orders/RoutingSlip.Orders.csproj" />
   <Project Path="RoutingSlip.Inventory/RoutingSlip.Inventory.csproj" />
   <Project Path="RoutingSlip.Payments/RoutingSlip.Payments.csproj" />
+  <Project Path="../Telemetry/Samples.Telemetry.csproj" />
 </Solution>

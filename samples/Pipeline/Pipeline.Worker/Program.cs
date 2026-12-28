@@ -1,8 +1,10 @@
+using Samples.Telemetry;
 using FxLink.Extensions;
 using FxLink.RabbitMq.Extensions;
 using Pipeline.Worker;
 
 var builder = Host.CreateApplicationBuilder(args);
+builder.AddSampleTelemetry("Pipeline.Worker");
 
 builder.Services.AddFxLink(opts =>
 {

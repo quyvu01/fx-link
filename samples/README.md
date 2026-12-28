@@ -14,6 +14,14 @@ against the code next to it.
 | [`JobConsumer`](JobConsumer) | Long-running jobs with persisted state on EF Core + PostgreSQL | Videos |
 | [`Pipeline`](Pipeline) | Retry, dead-lettering, batching, publish and consume observers | Producer, Worker |
 
+## Tracing
+
+Every service sends its traces and metrics to OpenTelemetry (`Telemetry/SampleTelemetry.cs`, one call in each
+`Program.cs`). `docker-compose.yml` starts Jaeger, which takes them over OTLP: open <http://localhost:16686>, pick a
+service and look at a trace. A publish, the outbox, the broker, every consumer and retry, a routing slip or a state
+machine show up as one trace across the services; see [docs/telemetry.md](../docs/telemetry.md). To send them
+elsewhere set `OTEL_EXPORTER_OTLP_ENDPOINT`.
+
 ## Running one
 
 ```bash

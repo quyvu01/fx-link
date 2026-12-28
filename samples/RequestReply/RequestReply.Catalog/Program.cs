@@ -1,9 +1,11 @@
+using Samples.Telemetry;
 using FxLink.Abstractions;
 using FxLink.Extensions;
 using FxLink.RabbitMq.Extensions;
 using RequestReply.Contracts;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddSampleTelemetry("RequestReply.Catalog");
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "RequestReply.Catalog", Version = "v1" }));

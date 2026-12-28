@@ -17,3 +17,10 @@ services:
       POSTGRES_PASSWORD: postgres
     ports:
       - "5432:5432"
+
+  # Where the samples send their traces and metrics (OpenTelemetry, OTLP). UI: http://localhost:16686
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    ports:
+      - "16686:16686"   # UI
+      - "4317:4317"     # OTLP gRPC, which every sample exports to

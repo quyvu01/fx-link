@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- What every sample service shares to send its traces and metrics to OpenTelemetry: one call, AddSampleTelemetry. -->
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+        <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0"/>
+        <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0"/>
+        <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0"/>
+        <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0"/>
+    </ItemGroup>
+
+</Project>

@@ -1,3 +1,4 @@
+using Samples.Telemetry;
 using FxLink.EntityFramework.Extensions;
 using FxLink.Extensions;
 using FxLink.RabbitMq.Extensions;
@@ -5,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using OutboxInbox.Billing;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddSampleTelemetry("OutboxInbox.Billing");
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "OutboxInbox.Billing", Version = "v1" }));

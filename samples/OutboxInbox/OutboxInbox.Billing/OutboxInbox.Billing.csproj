@@ -7,6 +7,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\..\Telemetry\Samples.Telemetry.csproj"/>
         <ProjectReference Include="..\..\..\src\FxLink\FxLink.csproj"/>
         <ProjectReference Include="..\..\..\src\FxLink.EntityFramework\FxLink.EntityFramework.csproj"/>
         <ProjectReference Include="..\..\..\src\FxLink.RabbitMq\FxLink.RabbitMq.csproj"/>

@@ -1,8 +1,10 @@
+using Samples.Telemetry;
 using FxLink.Extensions;
 using FxLink.RabbitMq.Extensions;
 using RoutingSlip.Payments;
 
 var builder = Host.CreateApplicationBuilder(args);
+builder.AddSampleTelemetry("RoutingSlip.Payments");
 
 builder.Services.AddFxLink(opts =>
 {
