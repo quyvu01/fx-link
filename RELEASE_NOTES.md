@@ -1,31 +1,10 @@
 # Release notes
 
-## 5.1.0
-
-Tracing and metrics. FxLink makes `System.Diagnostics` activities and `System.Diagnostics.Metrics` instruments, so a
-trace goes on from a request through the outbox, the broker and every consumer, retry, routing slip and state machine it
-reaches. Nothing changes until an `ActivityListener` (for instance OpenTelemetry) listens to the source `FxLink` or the
-meter `FxLink`; with none, what is done per message is a check that nothing listens.
-
-- **Spans** for a publish (producer), a consume (consumer), a request (client), the dispatch of an outbox message, a
-  routing slip activity (execute and compensate), a state machine event, and what the EF Core provider asks of the
-  database. A failure is on its span as an `exception` event and an error status; a retry, a dead letter and a message the
-  inbox found handled before show as the `fxlink.consume.outcome` of the span.
-- **Propagation** is W3C trace context (`traceparent`, `tracestate`, `baggage`) in the headers of the message, so it is the
-  same on every transport, and `context.Headers` shows it. A batch is a span of its own with a link to the trace of each
-  message in it.
-- **The outbox continues the trace without a schema change**: the headers are stored with the message, and the dispatcher
-  starts its span as a child of the span that stored it, so the trace is whole even when the broker was down for an hour.
-- **Metrics**: `messaging.client.sent.messages`, `messaging.client.consumed.messages`, `messaging.publish.duration`,
-  `messaging.process.duration`, `fxlink.outbox.dispatched` and `fxlink.outbox.dispatch.duration`.
-- `ISqsClient.GetTopicName(...)` is new (the name of the topic a message goes to, without asking SNS).
-
-See [docs/telemetry.md](docs/telemetry.md).
-
 ## 5.0.1
 
-A patch on 5.0.0: one new option for Azure Service Bus and one for SQS, a fix to how SQS handles a batch, and the
-documentation of what an upgrade from 4.x leaves to do on the broker.
+A patch on 5.0.0: one new option for Azure Service Bus and one for SQS, a fix to how SQS handles a batch, the
+documentation of what an upgrade from 4.x leaves to do on the broker, and, added before it was published, tracing and
+metrics and two small additions to the routing slip builders.
 
 ### Azure Service Bus
 
@@ -45,6 +24,36 @@ documentation of what an upgrade from 4.x leaves to do on the broker.
   instances. With the default the most that is handled at once is what a batch was, but the next receive no longer waits
   for the slowest message.
 - A failure to finish handling one message is logged and the queue goes on; it used to end the loop of that queue.
+
+### Tracing and metrics
+
+FxLink makes `System.Diagnostics` activities and `System.Diagnostics.Metrics` instruments, so a trace goes on from a
+request through the outbox, the broker and every consumer, retry, routing slip and state machine it reaches. Nothing
+changes until an `ActivityListener` (for instance OpenTelemetry) listens to the source `FxLink` or the meter `FxLink`;
+with none, what is done per message is a check that nothing listens.
+
+- **Spans** for a publish (producer), a consume (consumer), a request (client), the dispatch of an outbox message, a
+  routing slip activity (execute and compensate), a state machine event, and what the EF Core provider asks of the
+  database. A failure is on its span as an `exception` event and an error status; a retry, a dead letter and a message the
+  inbox found handled before show as the `fxlink.consume.outcome` of the span.
+- **Propagation** is W3C trace context (`traceparent`, `tracestate`, `baggage`) in the headers of the message, so it is the
+  same on every transport, and `context.Headers` shows it. A batch is a span of its own with a link to the trace of each
+  message in it.
+- **The outbox continues the trace without a schema change**: the headers are stored with the message, and the dispatcher
+  starts its span as a child of the span that stored it, so the trace is whole even when the broker was down for an hour.
+- **Metrics**: `messaging.client.sent.messages`, `messaging.client.consumed.messages`, `messaging.publish.duration`,
+  `messaging.process.duration`, `fxlink.outbox.dispatched` and `fxlink.outbox.dispatch.duration`.
+- `ISqsClient.GetTopicName(...)` is new (the name of the topic a message goes to, without asking SNS).
+
+See [docs/telemetry.md](docs/telemetry.md). The samples now send their traces and metrics to OpenTelemetry
+(`samples/k8s/observability.yaml` runs a collector and Jaeger on Kubernetes).
+
+### Routing slips
+
+- **`SetVariables(...)`** on `IRoutingSlipBuilder` and `IItineraryBuilder` sets several variables at once, replacing the
+  ones of the same key. These are new members of public interfaces: code that implements them itself has to add them.
+- **A step from an anonymous object.** `AddActivity<TArguments>(new { ... })` on a slip or on a revised itinerary makes
+  the arguments from the properties of the object, and `AddActivity(uri, arguments)` is now also there for an itinerary.
 
 ### Documentation
 
