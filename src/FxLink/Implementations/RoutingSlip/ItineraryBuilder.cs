@@ -36,4 +36,11 @@ internal sealed class ItineraryBuilder : IItineraryBuilder
         _variables[key] = value;
         return this;
     }
+
+    public IItineraryBuilder SetVariables(IEnumerable<KeyValuePair<string, object>> variables)
+    {
+        ArgumentNullException.ThrowIfNull(variables);
+        foreach (var kvp in variables) AddVariable(kvp.Key, kvp.Value);
+        return this;
+    }
 }

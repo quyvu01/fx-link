@@ -32,6 +32,7 @@ internal sealed class RoutingSlipBuilder : IRoutingSlipBuilder
 
     public IRoutingSlipBuilder SetVariables(IEnumerable<KeyValuePair<string, object>> variables)
     {
+        ArgumentNullException.ThrowIfNull(variables);
         foreach (var variable in variables) AddVariable(variable.Key, variable.Value);
         return this;
     }

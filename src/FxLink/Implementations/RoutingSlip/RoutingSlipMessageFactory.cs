@@ -14,12 +14,13 @@ internal abstract class RoutingSlipMessageFactory
 internal sealed class RoutingSlipMessageFactory<TMessage> : RoutingSlipMessageFactory,
     IRoutingSlipMessageFactory<TMessage> where TMessage : class
 {
-    public RoutingSlipMessageWrapped<TMessage> Create(ItineraryStep itineraryStep)
+    internal override RoutingSlipMessageWrapped CreateWrapped(ItineraryStep itineraryStep) => Create(itineraryStep);
+
+    // A new wrapped message for the step. Nothing is kept: every call is for one delivery.
+    private static RoutingSlipMessageWrapped<TMessage> Create(ItineraryStep itineraryStep)
     {
         var message = JsonSerializer.Deserialize(itineraryStep.Json, itineraryStep.ItineraryStepType,
             MessagingConstants.JsonSerializerOptions);
         return new RoutingSlipMessageWrapped<TMessage> { Message = (TMessage)message };
     }
-
-    internal override RoutingSlipMessageWrapped CreateWrapped(ItineraryStep itineraryStep) => Create(itineraryStep);
 }

@@ -21,4 +21,12 @@ public interface IItineraryBuilder
     /// <summary>Sets a variable of the slip, replacing one of the same key.</summary>
     /// <exception cref="ArgumentException"><paramref name="key"/> is null or blank.</exception>
     IItineraryBuilder AddVariable(string key, object value);
+
+    /// <summary>
+    /// Sets several variables of the slip at once, each as <see cref="AddVariable"/> does: one of the same key is
+    /// replaced, the others are kept. An empty list changes nothing.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="variables"/> is null.</exception>
+    /// <exception cref="ArgumentException">The key of a variable is null or blank; the ones before it were set.</exception>
+    IItineraryBuilder SetVariables(IEnumerable<KeyValuePair<string, object>> variables);
 }

@@ -1,9 +1,5 @@
-using FxLink.Entities;
-
 namespace FxLink.Abstractions.RoutingSlip;
 
-internal interface IRoutingSlipMessageFactory<TMessage> where TMessage : class
-{
-    /// <summary>A new wrapped message for the step. Nothing is kept: every call is for one delivery.</summary>
-    RoutingSlipMessageWrapped<TMessage> Create(ItineraryStep itineraryStep);
-}
+// Only the key a factory is looked up by: RoutingSlipSender asks the container for IRoutingSlipMessageFactory<> of a step's
+// type and uses it as a RoutingSlipMessageFactory, whose CreateWrapped needs no type argument at the call site.
+internal interface IRoutingSlipMessageFactory<TMessage> where TMessage : class;
